@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 
 from custom_components.arr_studio.payload import build_overview
+
+GENERATED_AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$")
 
 
 def test_build_overview_empty():
     """Build overview with no runtimes."""
     result = build_overview([], 12)
     assert result["version"] == 1
-    assert result["generated_at"] == "2026-11-23T16:00:00+00:00"
+    assert GENERATED_AT_RE.match(result["generated_at"])
     assert result["servers"] == []
     assert result["recent"] == []
     assert result["queue"] == []

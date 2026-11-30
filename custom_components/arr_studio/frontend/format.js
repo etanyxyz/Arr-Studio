@@ -58,3 +58,11 @@ export function titleCase(text) {
   if (!text) return "";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** Return a meaningful quality label, or null when the server reports no quality. */
+export function presentQuality(q) {
+  if (!q) return null;
+  const text = String(q).trim();
+  if (!text || /^unknown$/i.test(text)) return null;
+  return text;
+}

@@ -102,13 +102,18 @@ class ArrCoverView(HomeAssistantView):
             )
         if result is None:
             return _not_found()
-        body, _content_type = result
+        body, content_type = result
+        # Keep the server's own type (the mock serves SVG; real servers serve
+        # JPEG); fall back to JPEG when the server omits one.
+        media_type = (content_type or "").split(";", 1)[0].strip() or "image/jpeg"
+        if not media_type.startswith("image/"):
+            media_type = "image/jpeg"
         return web.Response(
             body=body,
             status=200,
             headers={
                 "Cache-Control": "private, max-age=3600",
-                "Content-Type": "image/jpeg",
+                "Content-Type": media_type,
             },
         )
 

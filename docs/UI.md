@@ -2,16 +2,11 @@
 
 ## Design Tokens
 
-- **Primary color**: #1a1a1a (dark background)
-- **Secondary color**: #4285f4 (Google Blue)
-- **Text**: #ffffff (white text)
-- **Muted text**: #999999 (gray text)
-- **Accent**: #4caf50 (green)
-- **Warning**: #ff9800 (amber)
-- **Error**: #f44336 (red)
-- **Background**: #1a1a1a (dark gray)
-- **Border**: #333333 (dark gray)
-- **Surface**: #212121 (dark gray)
+- **Theme-aware**: the panel reads HA theme CSS variables (`--primary-background-color`,
+  `--card-background-color`, `--primary-text-color`, `--secondary-text-color`,
+  `--divider-color`) and falls back to dark palette values when they are absent,
+  so it works in light and dark Home Assistant themes.
+- **Accent**: green (#4caf50) for successes; warning (#ff9800); error (#f44336)
 - **Spacing**: 8px base
 
 ## Components
@@ -23,9 +18,12 @@
 - Search input (right)
 - Refresh button (right)
 
-### Sidebar
-- Tabs: Recent, Downloads, Activity
-- Filters: All, Sonarr, Radarr
+### Sidebar / Topbar
+- Desktop: left sidebar with tabs (Recent, Downloads, Activity), filters (All, Sonarr,
+  Radarr) and an A-Z / Z-A sort; topbar keeps title and refresh.
+- Mobile (≤720px): the sidebar collapses into a single horizontal, scrollable bar
+  (tabs + filters + sort) with 44px touch targets; the topbar keeps the title and
+  refresh; search moves to its own full-width row below the topbar.
 - Content area: poster grid, detail drawer
 
 ### Poster Grid
@@ -43,10 +41,11 @@
 - Error note on blocked or failed rows when the server reports one
 
 ### Detail Drawer
-- Close button (top-right)
-- Metadata: title, subtitle, year, quality
-- Image: poster or fanart
-- Tags: series info
+- Close button (top-right); backdrop click and ESC close (keyboard + scroll lock)
+- Metadata: title, subtitle, year, quality, monitored state, added time
+- Image: poster or fanart (rendered via blob URL from the proxied cover view)
+- Optional "Open in server" link to the item's Sonarr/Radarr web page
+  (`/series/<slug>` for Sonarr, `/movie/<slug>` for Radarr)
 
 ## Visual Style
 

@@ -9,32 +9,39 @@
 // Sub-module imports carry the integration version as a cache-buster: HA
 // serves the static path with a 31-day Cache-Control, so an unversioned
 // import would keep running stale code after an update.
-import { el, clear } from "./dom.js?v=0.1.4";
-import { BASE_CSS } from "./styles.js?v=0.1.4";
-import { svgIcon } from "./icons.js?v=0.1.4";
+import { el, clear, emptyState } from "./dom.js?v=0.2.0";
+import { BASE_CSS } from "./styles.js?v=0.2.0";
+import { svgIcon } from "./icons.js?v=0.2.0";
 import {
   coverPath,
   fetchOverview,
   getCoverObjectUrl,
   releaseCovers,
-} from "./api.js?v=0.1.4";
-import { loadState, saveState } from "./state.js?v=0.1.4";
-import { renderHero } from "./render-hero.js?v=0.1.4";
-import { renderRecent } from "./render-recent.js?v=0.1.4";
-import { renderQueue } from "./render-queue.js?v=0.1.4";
-import { renderActivity } from "./render-activity.js?v=0.1.4";
-import { queuePhase } from "./status.js?v=0.1.4";
+  PLACEHOLDER_URL,
+} from "./api.js?v=0.2.0";
+import { loadState, saveState } from "./state.js?v=0.2.0";
+import { renderHero } from "./render-hero.js?v=0.2.0";
+import { renderRecent } from "./render-recent.js?v=0.2.0";
+import { renderQueue } from "./render-queue.js?v=0.2.0";
+import { renderActivity } from "./render-activity.js?v=0.2.0";
+import { fmtBytes, fmtRelative, presentQuality } from "./format.js?v=0.2.0";
+import { queuePhase } from "./status.js?v=0.2.0";
 
 const POLL_MS = 30000;
 const TABS = [
-  ["recent", "Recent"],
-  ["downloads", "Downloads"],
-  ["activity", "Activity"],
+  ["recent", "Recent", "tv"],
+  ["downloads", "Downloads", "download"],
+  ["activity", "Activity", "clock"],
 ];
 const FILTERS = [
   ["all", "All"],
   ["sonarr", "Sonarr"],
   ["radarr", "Radarr"],
+];
+const SORT_OPTIONS = [
+  ["newest", "Newest"],
+  ["oldest", "Oldest"],
+  ["title", "Title A–Z"],
 ];
 
 class ArrStudioPanel extends HTMLElement {
@@ -42,14 +49,25 @@ class ArrStudioPanel extends HTMLElement {
     super();
     this._shadow = this.attachShadow({ mode: "open" });
     this._payload = null;
+    this._error = null;
     this._state = loadState();
     this._loading = false;
-    this._error = null;
     this._timer = null;
+    this._footerTimer = null;
     this._built = false;
     this._hass = null;
+    this._searchTimer = null;
+    this._toastTimer = null;
+    this._lastUpdatedAt = null;
     this._tabBtns = [];
     this._kindBtns = [];
+    this._lastFocused = null;
+    this._onVisibility = () => {
+      if (!document.hidden) this._load();
+    };
+    this._onHostKeydown = (event) => {
+      if (event.key === "Escape") this._closeDrawer();
+    };
   }
 
   connectedCallback() {
@@ -57,6 +75,8 @@ class ArrStudioPanel extends HTMLElement {
       this._built = true;
       this._build();
       this._startPolling();
+      document.addEventListener("visibilitychange", this._onVisibility);
+      this.addEventListener("keydown", this._onHostKeydown);
     }
     if (this._hass && !this._payload && !this._loading) {
       this._load();
@@ -68,8 +88,15 @@ class ArrStudioPanel extends HTMLElement {
       clearInterval(this._timer);
       this._timer = null;
     }
+    if (this._footerTimer) {
+      clearInterval(this._footerTimer);
+      this._footerTimer = null;
+    }
+    document.removeEventListener("visibilitychange", this._onVisibility);
+    this.removeEventListener("keydown", this._onHostKeydown);
     releaseCovers();
     this._payload = null;
+    this._closeDrawer();
   }
 
   set hass(value) {
@@ -79,177 +106,305 @@ class ArrStudioPanel extends HTMLElement {
     }
   }
 
-  set narrow(value) {
-    this._narrow = value;
-    this._shadow.host.classList.toggle("narrow", !!value);
-  }
+  /* -------------------------------------------------- structure ---------- */
 
   _build() {
     const shadow = this._shadow;
-    clear(shadow);
     shadow.appendChild(el("style", {}, BASE_CSS));
 
     const root = el("div", { id: "root" });
+    this._root = root;
 
+    // topbar
     const topbar = el("header", { id: "topbar" });
-    const logo = el("span", { className: "logo" });
+    const logo = el("span", { className: "logo", "aria-hidden": "true" });
     logo.appendChild(svgIcon("film"));
     topbar.appendChild(logo);
     topbar.appendChild(el("span", { className: "topbar-title" }, "Arr Studio"));
-    this._live = el("span", { className: "live" }, "Live");
+    this._live = el("span", { className: "live", "aria-live": "polite" });
     topbar.appendChild(this._live);
     topbar.appendChild(el("span", { className: "spacer" }));
 
+    const searchRow = el("div", { className: "search-row" });
+    const searchWrap = el("div", { className: "search-wrap" });
+    searchWrap.appendChild(svgIcon("search"));
     this._search = el("input", {
       className: "search",
       type: "search",
-      placeholder: "Search",
+      placeholder: "Search titles…",
       "aria-label": "Search titles",
       value: this._state.query,
+      autocomplete: "off",
     });
-    this._search.addEventListener("input", (event) => {
-      this._state.query = event.target.value;
+    this._clearBtn = el("button", { className: "search-clear", "aria-label": "Clear search", hidden: !this._state.query });
+    this._clearBtn.appendChild(svgIcon("close"));
+    this._clearBtn.addEventListener("click", () => {
+      this._state.query = "";
+      this._search.value = "";
+      this._syncClearButton();
       saveState(this._state);
-      this._render();
+      this._renderContent();
+      this._search.focus();
     });
-    topbar.appendChild(this._search);
+    searchWrap.appendChild(this._search);
+    searchWrap.appendChild(this._clearBtn);
+    searchRow.appendChild(searchWrap);
+    topbar.appendChild(searchRow);
 
     this._refreshBtn = el("button", { className: "icon-btn", "aria-label": "Refresh now" });
     this._refreshBtn.appendChild(svgIcon("refresh"));
-    this._refreshBtn.addEventListener("click", () => this._load(true));
+    this._refreshBtn.addEventListener("click", () => this._refresh());
     topbar.appendChild(this._refreshBtn);
     root.appendChild(topbar);
 
+    // main
     const main = el("div", { id: "main" });
-    const sidebar = el("nav", { id: "sidebar" });
-    const tabs = el("div", { className: "tabs" });
-    for (const [tab, label] of TABS) {
+    const sidebar = el("nav", { id: "sidebar", "aria-label": "Panel sections" });
+    const tabs = el("div", { className: "tabs", role: "tablist", "aria-label": "Sections" });
+    for (const [tab, label, icon] of TABS) {
       const btn = el(
         "button",
-        { className: "tab" + (this._state.tab === tab ? " active" : ""), "data-tab": tab },
-        label,
+        {
+          className: "tab",
+          role: "tab",
+          "aria-selected": this._state.tab === tab ? "true" : "false",
+          "data-tab": tab,
+        },
       );
-      btn.addEventListener("click", () => {
-        this._state.tab = tab;
-        saveState(this._state);
-        this._render();
-      });
+      btn.appendChild(svgIcon(icon));
+      btn.appendChild(document.createTextNode(label));
+      btn.addEventListener("click", () => this._onTab(tab));
       tabs.appendChild(btn);
       this._tabBtns.push(btn);
     }
+    tabs.addEventListener("keydown", (event) => this._onTabKeys(event));
     sidebar.appendChild(tabs);
 
-    const filters = el("div", { className: "filters" });
+    const filters = el("div", { className: "filters", role: "group", "aria-label": "Filter by server" });
     for (const [kind, label] of FILTERS) {
       const btn = el(
         "button",
-        { className: "filter" + (this._state.kind === kind ? " active" : ""), "data-kind": kind },
+        {
+          className: "filter" + (this._state.kind === kind ? " active" : ""),
+          "aria-pressed": this._state.kind === kind ? "true" : "false",
+          "data-kind": kind,
+        },
         label,
       );
-      btn.addEventListener("click", () => {
-        this._state.kind = kind;
-        saveState(this._state);
-        this._render();
-      });
+      btn.addEventListener("click", () => this._onKind(kind));
       filters.appendChild(btn);
       this._kindBtns.push(btn);
     }
     sidebar.appendChild(filters);
+
+    const sortLabel = el("label", { className: "sort-label" });
+    sortLabel.appendChild(document.createTextNode("Sort"));
+    this._sort = el("select", { className: "sort-select", "aria-label": "Sort order" });
+    for (const [value, label] of SORT_OPTIONS) {
+      const opt = el("option", { value }, label);
+      if (this._state.sort === value) opt.selected = true;
+      this._sort.appendChild(opt);
+    }
+    this._sort.addEventListener("change", () => {
+      this._state.sort = this._sort.value;
+      saveState(this._state);
+      this._renderContent();
+    });
+    sortLabel.appendChild(this._sort);
+    sidebar.appendChild(sortLabel);
     main.appendChild(sidebar);
 
     this._content = el("div", { id: "content" });
     main.appendChild(this._content);
     root.appendChild(main);
 
-    this._drawer = el("aside", { id: "detail-drawer", hidden: true });
-    const closeBtn = el("button", { className: "drawer-close icon-btn", "aria-label": "Close details" });
-    closeBtn.appendChild(svgIcon("close"));
-    closeBtn.addEventListener("click", () => this._closeDrawer());
-    this._drawer.appendChild(closeBtn);
+    // footer
+    this._footer = el("footer", { id: "footer" });
+    this._footerText = el("span", { className: "updated", "aria-live": "polite" }, "—");
+    this._footer.appendChild(this._footerText);
+    this._footer.appendChild(el("span", { className: "sep" }, "·"));
+    this._footerServers = el("span", { className: "servers" }, "");
+    this._footer.appendChild(this._footerServers);
+    this._footer.appendChild(el("span", { className: "spacer" }));
+    this._footerRefresh = el("button", { className: "btn-plain", type: "button" }, "Refresh");
+    this._footerRefresh.addEventListener("click", () => this._refresh());
+    this._footer.appendChild(this._footerRefresh);
+    root.appendChild(this._footer);
+
+    // drawer + backdrop
+    this._backdrop = el("div", { id: "drawer-backdrop", hidden: true });
+    this._backdrop.addEventListener("click", () => this._closeDrawer());
+    root.appendChild(this._backdrop);
+
+    this._drawer = el("aside", { id: "detail-drawer", hidden: true, role: "dialog", "aria-modal": "true", "aria-label": "Item details" });
+    const head = el("div", { className: "drawer-head" });
+    head.appendChild(el("span", { className: "drawer-grabber" }));
+    this._drawerClose = el("button", { className: "icon-btn drawer-close", "aria-label": "Close details" });
+    this._drawerClose.appendChild(svgIcon("close"));
+    this._drawerClose.addEventListener("click", () => this._closeDrawer());
+    head.appendChild(this._drawerClose);
+    this._drawer.appendChild(head);
     this._drawerBody = el("div", { className: "drawer-body" });
     this._drawer.appendChild(this._drawerBody);
+    this._drawer.addEventListener("keydown", (event) => this._onDrawerKeys(event));
     root.appendChild(this._drawer);
 
+    // toast
+    this._toastEl = el("div", { className: "toast", role: "status", "aria-live": "polite" });
+    root.appendChild(this._toastEl);
+
     shadow.appendChild(root);
+
+    // search handling
+    this._search.addEventListener("input", (event) => {
+      this._state.query = event.target.value;
+      this._syncClearButton();
+      clearTimeout(this._searchTimer);
+      this._searchTimer = setTimeout(() => {
+        saveState(this._state);
+        this._renderContent();
+      }, 150);
+    });
+  }
+
+  _syncClearButton() {
+    const has = !!this._search.value;
+    this._clearBtn.hidden = !has;
+  }
+
+  _onTabKeys(event) {
+    const index = this._tabBtns.indexOf(event.target);
+    if (index === -1) return;
+    let next = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % this._tabBtns.length;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index - 1 + this._tabBtns.length) % this._tabBtns.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = this._tabBtns.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    this._tabBtns[next].focus();
+    this._tabBtns[next].click();
   }
 
   _syncSidebar() {
     for (const btn of this._tabBtns) {
-      btn.classList.toggle("active", btn.dataset.tab === this._state.tab);
+      btn.setAttribute("aria-selected", btn.dataset.tab === this._state.tab ? "true" : "false");
     }
     for (const btn of this._kindBtns) {
-      btn.classList.toggle("active", btn.dataset.kind === this._state.kind);
+      const on = btn.dataset.kind === this._state.kind;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+    if (this._sort.value !== this._state.sort) {
+      this._sort.value = this._state.sort;
     }
   }
 
   _startPolling() {
-    if (this._timer) {
-      clearInterval(this._timer);
-    }
+    if (this._timer) clearInterval(this._timer);
     this._timer = setInterval(() => {
-      if (document.hidden) {
-        return;
-      }
-      this._load();
+      if (!document.hidden) this._load();
     }, POLL_MS);
+    if (this._footerTimer) clearInterval(this._footerTimer);
+    this._footerTimer = setInterval(() => this._updateFooter(), 5000);
   }
 
-  _loader(path) {
-    return getCoverObjectUrl(this._hass, path);
+  /* -------------------------------------------------- refresh ------------ */
+
+  async _refresh() {
+    if (!this._hass || this._loading) return;
+    this._refreshBtn.setAttribute("aria-busy", "true");
+    this._refreshBtn.classList.add("spinning");
+    try {
+      await this._hass.callService("arr_studio", "refresh", {});
+      this._toast("Refreshed");
+    } catch (err) {
+      console.error("Arr Studio refresh failed:", err);
+      this._toast("Refresh failed", true);
+    } finally {
+      this._refreshBtn.removeAttribute("aria-busy");
+      this._refreshBtn.classList.remove("spinning");
+    }
+    this._load();
   }
+
+  _load(manual = false) {
+    if (!this._hass || this._loading) return;
+    this._loading = true;
+    this._error = null;
+    if (manual || !this._payload) this._renderContent();
+    fetchOverview(this._hass)
+      .then((payload) => {
+        this._payload = payload;
+        this._lastUpdatedAt = Date.now();
+        this._loading = false;
+        this._render(true);
+      })
+      .catch((err) => {
+        this._loading = false;
+        this._error = (err && err.message) || String(err);
+        this._renderContent();
+        this._setLive(null);
+      });
+  }
+
+  /* -------------------------------------------------- filter/sort -------- */
 
   _filtered(section) {
     const items = (this._payload && this._payload[section]) || [];
     const query = this._state.query.trim().toLowerCase();
     const out = items.filter((item) => {
-      if (this._state.kind !== "all" && item.kind !== this._state.kind) {
-        return false;
-      }
-      if (query && !(item.title || "").toLowerCase().includes(query)) {
-        return false;
+      if (this._state.kind !== "all" && item.kind !== this._state.kind) return false;
+      if (query) {
+        const hay = ((item.title || "") + " " + (item.subtitle || "")).toLowerCase();
+        if (!hay.includes(query)) return false;
       }
       return true;
     });
-    if (section === "recent" && this._state.sort === "oldest") {
-      return [...out].reverse();
+    const sort = this._state.sort;
+    if (sort === "oldest") return [...out].reverse();
+    if (sort === "title") {
+      return [...out].sort((a, b) => (a.title || "").localeCompare(b.title || ""));
     }
     return out;
   }
 
-  _load(manual = false) {
-    if (!this._hass || this._loading) {
-      return;
-    }
-    this._loading = true;
-    this._error = null;
-    if (manual || !this._payload) {
-      this._render();
-    }
-    fetchOverview(this._hass)
-      .then((payload) => {
-        this._payload = payload;
-        this._loading = false;
-        this._render();
-      })
-      .catch((err) => {
-        this._loading = false;
-        this._error = (err && err.message) || String(err);
-        this._render();
-      });
+  _onTab(tab) {
+    this._state.tab = tab;
+    saveState(this._state);
+    this._syncSidebar();
+    this._renderContent();
   }
 
+  _onKind(kind) {
+    this._state.kind = kind;
+    saveState(this._state);
+    this._syncSidebar();
+    this._renderContent();
+  }
+
+  /* -------------------------------------------------- render ------------- */
+
   _render() {
-    if (!this._built) {
-      return;
-    }
+    if (!this._built) return;
+    this._syncSidebar();
+    this._renderContent();
+    this._updateFooter();
+  }
+
+  _renderContent() {
+    if (!this._built) return;
     this._syncSidebar();
     const content = this._content;
     clear(content);
 
+    // full-page error state
     if (this._error) {
       const box = el("div", { className: "state-box" });
-      box.appendChild(el("p", {}, this._error));
-      const retry = el("button", { className: "btn" }, "Retry");
+      box.appendChild(svgIcon("alert"));
+      box.appendChild(el("p", {}, "The overview could not be loaded."));
+      box.appendChild(el("p", { className: "hint" }, this._error));
+      const retry = el("button", { className: "btn", type: "button" }, "Retry");
       retry.addEventListener("click", () => this._load(true));
       box.appendChild(retry);
       content.appendChild(box);
@@ -257,59 +412,127 @@ class ArrStudioPanel extends HTMLElement {
       return;
     }
 
+    // first load / no payload
     if (!this._payload) {
       if (this._loading) {
-        content.appendChild(el("div", { className: "skeleton" }, "Loading…"));
+        content.appendChild(this._skeleton());
       } else {
-        content.appendChild(el("div", { className: "state-box" }, "Connect a server to get started."));
+        const box = emptyState(
+          "No servers configured",
+          svgIcon("film"),
+          "Add a Sonarr or Radarr server in Settings → Devices & Services to start.",
+        );
+        const link = el("a", { className: "btn", href: "/config/integrations/integration/arr_studio" }, "Open Arr Studio settings");
+        box.appendChild(link);
+        content.appendChild(box);
       }
       this._setLive(null);
       return;
     }
 
     content.appendChild(renderHero(this._payload));
-    const loader = (path) => this._loader(path);
+    this._renderErrorBanner(content);
+
+    const query = this._state.query.trim();
+    const hint = query ? `No matches for “${query}”.` : null;
+    const loader = (path) => getCoverObjectUrl(this._hass, path);
     const onOpen = (item) => this._openDrawer(item);
     if (this._state.tab === "recent") {
-      content.appendChild(renderRecent(this._filtered("recent"), loader, onOpen));
+      content.appendChild(renderRecent(this._filtered("recent"), loader, onOpen, hint));
     } else if (this._state.tab === "downloads") {
-      content.appendChild(renderQueue(this._filtered("queue"), loader, onOpen));
+      content.appendChild(renderQueue(this._filtered("queue"), loader, onOpen, hint));
     } else {
-      content.appendChild(renderActivity(this._filtered("activity"), onOpen));
+      content.appendChild(renderActivity(this._filtered("activity"), onOpen, hint));
     }
     this._setLive(this._payload.servers.every((server) => server.online));
+    this._updateFooter();
+  }
+
+  _skeleton() {
+    const grid = el("div", { className: "skeleton-grid", "aria-hidden": "true" });
+    for (let i = 0; i < 6; i++) {
+      const card = el("div", { className: "skeleton-card" });
+      card.appendChild(el("div", { className: "skeleton-poster" }));
+      card.appendChild(el("div", { className: "skeleton-line" }));
+      card.appendChild(el("div", { className: "skeleton-line short" }));
+      grid.appendChild(card);
+    }
+    return grid;
+  }
+
+  _renderErrorBanner(content) {
+    const errors = (this._payload && this._payload.errors) || [];
+    for (const error of errors) {
+      const banner = el("div", { className: "error-banner", role: "alert" });
+      banner.appendChild(svgIcon("alert"));
+      const text = el("span", {});
+      text.appendChild(el("b", {}, error.name || error.kind));
+      text.appendChild(document.createTextNode(" — "));
+      text.appendChild(document.createTextNode(error.message || "unavailable"));
+      banner.appendChild(text);
+      const retry = el("button", { type: "button" }, "Retry");
+      retry.addEventListener("click", () => this._refresh());
+      banner.appendChild(retry);
+      content.appendChild(banner);
+    }
   }
 
   _setLive(online) {
     if (online === null) {
       this._live.textContent = "";
       this._live.classList.remove("warn");
+      this._live.setAttribute("aria-hidden", "true");
       return;
     }
+    this._live.removeAttribute("aria-hidden");
     this._live.textContent = online ? "Live" : "Degraded";
     this._live.classList.toggle("warn", !online);
   }
 
-  async _openDrawer(item) {
+  _updateFooter() {
+    if (!this._built) return;
+    if (this._lastUpdatedAt) {
+      this._footerText.textContent = "Updated " + fmtRelative(new Date(this._lastUpdatedAt).toISOString());
+    } else {
+      this._footerText.textContent = "—";
+    }
+    const servers = (this._payload && this._payload.servers) || [];
+    const versions = servers
+      .filter((s) => s.version)
+      .map((s) => s.name + " " + s.version)
+      .join(" · ");
+    this._footerServers.textContent = versions;
+  }
+
+  _toast(text, isError = false) {
+    if (!this._built) return;
+    clearTimeout(this._toastTimer);
+    this._toastEl.textContent = text;
+    this._toastEl.classList.add("show");
+    this._toastEl.classList.toggle("error", !!isError);
+    this._toastTimer = setTimeout(() => this._toastEl.classList.remove("show"), 2400);
+  }
+
+  /* -------------------------------------------------- drawer ------------- */
+
+  _openDrawer(item) {
     const body = this._drawerBody;
     clear(body);
 
     const wrap = el("div", { className: "drawer-poster" });
-    const img = el("img", { className: "drawer-img", alt: item.title || "" });
+    const img = el("img", { className: "drawer-img", alt: (item.title || "") + " poster", src: PLACEHOLDER_URL });
     wrap.appendChild(img);
     body.appendChild(wrap);
+
     body.appendChild(el("h2", { className: "drawer-title" }, item.title || ""));
-
-    const meta = el("div", { className: "drawer-meta" });
-    const parts = [];
-    if (item.subtitle) parts.push(item.subtitle);
-    if (item.year) parts.push(String(item.year));
-    if (item.quality) parts.push(item.quality);
-    if (parts.length) {
-      meta.appendChild(el("p", {}, parts.join(" · ")));
+    const subParts = [];
+    if (item.subtitle) subParts.push(item.subtitle);
+    if (item.year && !subParts.some((s) => String(s).includes(String(item.year)))) {
+      subParts.push(String(item.year));
     }
-    body.appendChild(meta);
+    if (subParts.length) body.appendChild(el("p", { className: "drawer-sub" }, subParts.join(" · ")));
 
+    // queue status line
     if (item.status || item.state) {
       const info = queuePhase(item);
       body.appendChild(el("div", { className: "drawer-status st-" + info.phase }, info.label));
@@ -318,48 +541,114 @@ class ArrStudioPanel extends HTMLElement {
       }
     }
 
+    // tags
     const tags = el("div", { className: "drawer-tags" });
     for (const tag of item.meta || []) {
       tags.appendChild(el("span", { className: "tag" }, tag));
     }
-    if (tags.children.length) {
-      body.appendChild(tags);
+    if (tags.children.length) body.appendChild(tags);
+
+    // overview (clamped)
+    if (item.overview) {
+      const overview = el("p", { className: "drawer-overview clamped" }, item.overview);
+      body.appendChild(overview);
+      const more = el("button", { className: "drawer-more", type: "button" }, "Show more");
+      const toggle = () => {
+        const expanded = overview.classList.toggle("expanded");
+        overview.classList.toggle("clamped", !expanded);
+        more.textContent = expanded ? "Show less" : "Show more";
+      };
+      more.addEventListener("click", toggle);
+      body.appendChild(more);
     }
 
+    // info grid
+    const info = el("div", { className: "drawer-info" });
+    const label = item.status || item.state ? "Queued" : item.date ? "Date" : "Added";
+    const when = item.added || item.date;
+    const rows = [];
+    if (when) rows.push([label, fmtRelative(when)]);
+    if (item.size > 0) rows.push(["Size", fmtBytes(item.size)]);
+    if (item.monitored !== undefined && (item.added || item.date) && !item.status && !item.state) {
+      rows.push(["Monitored", item.monitored ? "Yes" : "No"]);
+    }
+    const quality = presentQuality(item.quality);
+    if (quality) rows.push(["Quality", quality]);
+    if (item.event) rows.push(["Event", (item.event || "").replace(/([a-z])([A-Z])/g, "$1 $2")]);
+    if (rows.length) {
+      for (const [k, v] of rows) {
+        const row = el("div", { className: "row" });
+        row.appendChild(el("span", { className: "k" }, k));
+        row.appendChild(el("span", { className: "v" }, v));
+        info.appendChild(row);
+      }
+      body.appendChild(info);
+    }
+
+    // footer
     const footer = el("div", { className: "drawer-footer" });
-    footer.appendChild(el("span", { className: "kind-chip" }, (item.kind || "").toUpperCase()));
+    footer.appendChild(el("span", { className: "kind-chip " + (item.kind || "") }, (item.kind || "").toUpperCase()));
     if (item.web_url) {
-      const link = el(
-        "a",
-        { className: "drawer-link", href: item.web_url, target: "_blank", rel: "noopener noreferrer" },
-        "Open in server",
-      );
+      const link = el("a", { className: "drawer-link", href: item.web_url, target: "_blank", rel: "noopener noreferrer" });
+      link.appendChild(svgIcon("external"));
+      link.appendChild(document.createTextNode("Open in server"));
       footer.appendChild(link);
     }
     body.appendChild(footer);
+
     this._drawer.hidden = false;
+    this._backdrop.hidden = false;
+    this._root.classList.add("drawer-open");
+    this._lastFocused = document.activeElement;
+    this._drawer.querySelector(".drawer-close").focus();
 
     if (this._hass) {
       const posterPath = item.poster || coverPath(item, "poster");
       const fanartPath = item.fanart || coverPath(item, "fanart");
-      const paths = item.poster
-        ? [posterPath, fanartPath]
-        : item.fanart
-          ? [fanartPath, posterPath]
-          : [];
-      for (const path of paths) {
-        const url = await getCoverObjectUrl(this._hass, path);
-        if (url) {
-          img.src = url;
-          break;
+      const paths = item.poster ? [posterPath, fanartPath] : item.fanart ? [fanartPath, posterPath] : [posterPath];
+      (async () => {
+        for (const path of paths) {
+          const url = await getCoverObjectUrl(this._hass, path);
+          if (url) {
+            img.src = url;
+            return;
+          }
         }
-      }
+      })();
+    }
+  }
+
+  _onDrawerKeys(event) {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      this._closeDrawer();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusable = [...this._drawer.querySelectorAll("button, a[href], select, input, [tabindex]")]
+      .filter((node) => !node.disabled && node.offsetParent !== null);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !this._drawer.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
     }
   }
 
   _closeDrawer() {
+    if (this._drawer.hidden) return;
     this._drawer.hidden = true;
+    this._backdrop.hidden = true;
+    this._root.classList.remove("drawer-open");
     clear(this._drawerBody);
+    if (this._lastFocused) {
+      this._lastFocused.focus();
+      this._lastFocused = null;
+    }
   }
 }
 

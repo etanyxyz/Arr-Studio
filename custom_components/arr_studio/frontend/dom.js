@@ -23,7 +23,11 @@ export function el(tag, props = {}, ...children) {
       element.className = value;
     } else if (key === "style" && typeof value === "object") {
       for (const [styleKey, styleValue] of Object.entries(value)) {
-        element.style[styleKey] = styleValue;
+        if (styleKey.startsWith("--")) {
+          element.style.setProperty(styleKey, String(styleValue));
+        } else {
+          element.style[styleKey] = styleValue;
+        }
       }
     } else if (key === "value" || key === "checked" || key === "hidden") {
       element[key] = value;
@@ -53,6 +57,14 @@ export function clear(node) {
   }
 }
 
-export function emptyState(text) {
-  return el("div", { className: "empty-state" }, text);
+export function emptyState(text, icon = null, hint = null) {
+  const node = el("div", { className: "empty-state" });
+  if (icon) {
+    node.appendChild(icon);
+  }
+  node.appendChild(el("p", {}, text));
+  if (hint) {
+    node.appendChild(el("p", { className: "hint" }, hint));
+  }
+  return node;
 }

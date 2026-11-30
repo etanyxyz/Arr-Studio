@@ -36,3 +36,5 @@ Thumbs.db
 # Build artefacts
 dist/
 build/
+# Local agent instructions
+AGENTS.md

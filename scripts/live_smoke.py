@@ -67,7 +67,17 @@ def read_env(path: Path) -> dict[str, str]:
 
     for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
-        if not line or line.startswith("#"):
+        if not line:
+            continue
+
+        # A section header may be commented out (e.g. "# Sonarr:"); treat the
+        # remainder as the header so the keys under it are still parsed.
+        if line.startswith("#"):
+            candidate = line.lstrip("#").strip()
+            header = SECTION_RE.match(candidate)
+            if header:
+                section = SECTION_ALIASES.get(header.group(1).strip().lower())
+                continue
             continue
 
         header = SECTION_RE.match(line)

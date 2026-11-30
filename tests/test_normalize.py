@@ -113,6 +113,7 @@ class TestNormalizeSeries:
             "sortTitle": "Severance",
             "year": 2022,
             "network": "Apple TV+",
+            "titleSlug": "severance",
             "genres": ["Sci-Fi", "Drama"],
             "added": "2026-11-23T15:40:00Z",
             "monitored": True,
@@ -131,6 +132,7 @@ class TestNormalizeSeries:
         assert result.size == 4823449600
         assert result.overview == "Mark leads a team..."
         assert result.meta == ("Apple TV+", "Sci-Fi", "Drama")
+        assert result.web_url == "http://test.local/series/severance"
 
     def test_no_network(self):
         raw = {"id": 1, "title": "Film", "year": 2020, "genres": []}
@@ -146,6 +148,7 @@ class TestNormalizeMovie:
             "title": "The Last Frontier",
             "sortTitle": "The Last Frontier",
             "year": 2024,
+            "titleSlug": "the-last-frontier",
             "studio": "Dark Picture",
             "genres": ["Action", "Sci-Fi"],
             "added": "2026-11-20T10:00:00Z",
@@ -161,6 +164,7 @@ class TestNormalizeMovie:
         assert result.subtitle == "Dark Picture · 2024"
         assert result.year == 2024
         assert result.overview == "A team..."
+        assert result.web_url == "http://test.local/movie/the-last-frontier"
 
 
 class TestNormalizeQueue:
@@ -196,6 +200,7 @@ class TestNormalizeQueue:
         assert result.protocol == "torrent"
         # Cover path keys off the series id, not the queue id (plan §8.14).
         assert result.poster == "/api/arr_studio/cover/entry1/sonarr/34/poster"
+        assert result.web_url == "http://test.local/series/severance"
 
     def test_radarr_queue_entry(self):
         raw = {
@@ -244,6 +249,8 @@ class TestNormalizeHistory:
         assert result.event == "downloadFolderImported"
         assert result.title == "The Last Frontier"
         assert result.quality == "WEBDL-1080p"
+        # History records carry no title slug, so there is no server link.
+        assert result.web_url is None
 
     def test_grabbed(self):
         raw = {
@@ -326,8 +333,11 @@ class TestMergeCounts:
 
 
 class TestWebUrl:
-    def test_basic(self):
-        assert web_url("sonarr", "http://test.local", "severance") == "http://test.local/sonarr/severance"
+    def test_sonarr_uses_series_route(self):
+        assert web_url("sonarr", "http://test.local", "severance") == "http://test.local/series/severance"
+
+    def test_radarr_uses_movie_route(self):
+        assert web_url("radarr", "http://test.local", "dune") == "http://test.local/movie/dune"
 
     def test_no_slug(self):
         assert web_url("sonarr", "http://test.local", "") is None

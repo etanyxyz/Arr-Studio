@@ -159,7 +159,7 @@ def normalize_series(entry_id: str, raw: dict, base_url: str) -> MediaItem:
         quality=_quality_name(raw),
         overview=_text(raw.get("overview"))[:OVERVIEW_LIMIT],
         meta=_media_meta(network, raw.get("genres") or []),
-        web_url=raw.get("webUrl"),
+        web_url=web_url("sonarr", base_url, raw.get("titleSlug")),
     )
 
 
@@ -195,7 +195,7 @@ def normalize_movie(entry_id: str, raw: dict, base_url: str) -> MediaItem:
         quality=_quality_name(movie_file) if isinstance(movie_file, dict) else None,
         overview=_text(raw.get("overview"))[:OVERVIEW_LIMIT],
         meta=_media_meta(studio, raw.get("genres") or []),
-        web_url=raw.get("webUrl"),
+        web_url=web_url("radarr", base_url, raw.get("titleSlug")),
     )
 
 
@@ -252,7 +252,7 @@ def normalize_queue(entry_id: str, kind: str, raw: dict, base_url: str) -> Queue
         quality=_quality_name(raw),
         error=raw.get("errorMessage"),
         added=iso_utc(raw.get("added")),
-        web_url=raw.get("webUrl"),
+        web_url=web_url(kind, base_url, nested.get("titleSlug")),
     )
 
 
@@ -294,7 +294,6 @@ def normalize_history(entry_id: str, kind: str, raw: dict, base_url: str) -> Act
         date=iso_utc(raw.get("date")),
         poster=raw.get("poster"),
         quality=_quality_name(raw),
-        web_url=raw.get("webUrl"),
     )
 
 
@@ -351,10 +350,14 @@ def merge_counts(**kwargs: int) -> dict[str, int]:
 
 
 def web_url(kind: str, base_url: str, title_slug: str | None) -> str | None:
-    """Build a web URL for a library entry."""
+    """Build the server's web URL for a given media item.
+
+    Sonarr serves `/series/<slug>` and Radarr `/movie/<slug>`.
+    """
     if not title_slug:
         return None
-    return f"{base_url}/{kind}/{title_slug}"
+    route = "series" if kind == "sonarr" else "movie" if kind == "radarr" else kind
+    return f"{base_url}/{route}/{title_slug}"
 
 
 def sort_newest_first(items: tuple[Any, ...] | list[Any]) -> tuple[Any, ...]:

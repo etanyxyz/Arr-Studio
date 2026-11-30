@@ -7,6 +7,7 @@ credential material.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from custom_components.arr_studio.const import KIND_LABELS
@@ -20,8 +21,21 @@ from custom_components.arr_studio.models import (
 )
 
 # Output contract values (plan §8.14).
-GENERATED_AT = "2026-11-23T16:00:00+00:00"
 PAYLOAD_VERSION = 1
+
+
+def _generated_at() -> str:
+    """Current generation time as an ISO-8601 UTC string (plan §8.14)."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+
+
+def _recent_limit_for(runtime: Any, fallback: int) -> int:
+    """Per-entry recent limit from the coordinator, else the payload fallback."""
+    coordinator = getattr(runtime, "coordinator", None)
+    limit = getattr(coordinator, "recent_limit", None) if coordinator is not None else None
+    if isinstance(limit, int) and limit > 0:
+        return limit
+    return fallback
 
 COUNT_KEYS = ("queue", "downloading", "recent", "library", "missing", "upcoming", "health")
 
@@ -109,7 +123,7 @@ def build_overview(runtimes: list[ArrRuntimeData], recent_limit: int) -> dict:
                 error = str(failure)
             disk = snapshot.disk
             speed_bps = int(snapshot.speed_bps or 0)
-            server_recent = tuple(snapshot.recent)[:recent_limit]
+            server_recent = tuple(snapshot.recent)[:_recent_limit_for(runtime, recent_limit)]
             server_queue = tuple(snapshot.queue)
             server_activity = tuple(snapshot.activity)
 
@@ -140,7 +154,7 @@ def build_overview(runtimes: list[ArrRuntimeData], recent_limit: int) -> dict:
 
     return {
         "version": PAYLOAD_VERSION,
-        "generated_at": GENERATED_AT,
+        "generated_at": _generated_at(),
         "servers": servers,
         "recent": [_media_dict(item) for item in sorted(recent, key=_added, reverse=True)],
         "queue": [_queue_dict(item) for item in sorted(queue, key=_added, reverse=True)],

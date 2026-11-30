@@ -8,6 +8,9 @@
 const COVER_MAX = 200;
 const coverCache = new Map();
 
+/** Bundled fallback artwork, served by the integration (no auth involved). */
+export const PLACEHOLDER_URL = "/arr_studio/placeholder.svg";
+
 export function coverPath(item, variant) {
   return (
     "/api/arr_studio/cover/" +

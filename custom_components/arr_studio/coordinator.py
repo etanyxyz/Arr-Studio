@@ -97,6 +97,11 @@ class ArrCoordinator(DataUpdateCoordinator[ServerSnapshot]):
         """Whether unmonitored items count as missing."""
         return self._show_unmonitored
 
+    @property
+    def recent_limit(self) -> int:
+        """Recent items kept per server (entry option)."""
+        return self._recent_limit
+
     def cover(self, media_id: int, variant: str) -> Any:
         """Delegate a cover fetch to the client (awaited by the HTTP view)."""
         return self._client.async_get_cover(media_id, variant)

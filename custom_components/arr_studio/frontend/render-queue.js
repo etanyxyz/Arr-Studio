@@ -2,10 +2,11 @@
  * Arr Studio frontend - active download rows.
  */
 
-import { el, emptyState } from "./dom.js?v=0.1.4";
-import { fmtBytes, fmtEta, fmtSpeed, pct } from "./format.js?v=0.1.4";
-import { lazyCover } from "./api.js?v=0.1.4";
-import { queuePhase } from "./status.js?v=0.1.4";
+import { el, emptyState } from "./dom.js?v=0.2.0";
+import { fmtBytes, fmtEta, fmtSpeed, pct } from "./format.js?v=0.2.0";
+import { lazyCover, PLACEHOLDER_URL } from "./api.js?v=0.2.0";
+import { queuePhase } from "./status.js?v=0.2.0";
+import { svgIcon } from "./icons.js?v=0.2.0";
 
 // Phases worth summarising above the rows (downloading is the default state).
 const SUMMARY_PHASES = [
@@ -16,9 +17,13 @@ const SUMMARY_PHASES = [
   ["done", "imported"],
 ];
 
-export function renderQueue(items, loader, onOpen) {
+export function renderQueue(items, loader, onOpen, hint) {
   if (!items.length) {
-    return emptyState("Nothing downloading");
+    return emptyState(
+      "Nothing downloading",
+      svgIcon("download"),
+      hint || "Active downloads and imports will appear here.",
+    );
   }
   const container = el("section", { className: "queue" });
 
@@ -32,18 +37,21 @@ export function renderQueue(items, loader, onOpen) {
   );
   const summary = el("div", { className: "queue-summary" });
   for (const [phase, label] of SUMMARY_PHASES) {
-    if (!counts[phase]) {
-      continue;
-    }
-    summary.appendChild(el("span", { className: "queue-chip qc-" + phase }, counts[phase] + " " + label));
+    if (!counts[phase]) continue;
+    summary.appendChild(
+      el("span", { className: "queue-chip qc-" + phase }, counts[phase] + " " + label),
+    );
   }
   if (summary.children.length) {
     container.appendChild(summary);
   }
 
   for (const { item, info } of rows) {
-    const row = el("div", { className: "queue-row" });
-    const img = el("img", { className: "queue-img", alt: item.title || "" });
+    const row = el("button", {
+      className: "queue-row",
+      "aria-label": (item.title || "") + (item.subtitle ? ", " + item.subtitle : "") + ", " + info.label,
+    });
+    const img = el("img", { className: "queue-img", alt: "", src: PLACEHOLDER_URL });
     if (item.poster) {
       lazyCover(img, item.poster, loader);
     }
@@ -52,7 +60,9 @@ export function renderQueue(items, loader, onOpen) {
     head.appendChild(el("span", { className: "queue-title" }, item.title || ""));
     head.appendChild(el("span", { className: "queue-status st-" + info.phase }, info.label));
 
-    const bar = el("div", { className: "progress" });
+    const sub = item.subtitle ? el("span", { className: "queue-sub" }, item.subtitle) : null;
+
+    const bar = el("div", { className: "progress", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(pct(item.progress)) });
     bar.appendChild(
       el("div", { className: "progress-fill", style: { width: pct(item.progress) + "%" } }),
     );
@@ -66,6 +76,7 @@ export function renderQueue(items, loader, onOpen) {
     }
 
     body.appendChild(head);
+    if (sub) body.appendChild(sub);
     body.appendChild(bar);
     body.appendChild(foot);
     row.appendChild(img);

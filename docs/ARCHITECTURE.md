@@ -28,7 +28,9 @@ The integration consists of:
 6. The frontend panel polls `GET /api/arr_studio/overview` via
    `hass.fetchWithAuth` every 30 s while the page is visible (skipped when
    `document.hidden`); covers load lazily through
-   `GET /api/arr_studio/cover/...` and are cached as blob URLs (max 200)
+   `GET /api/arr_studio/cover/...` and are cached as blob URLs (max 200).
+   The panel's refresh button calls the `arr_studio.refresh` service; the
+   payload's `generated_at` is the actual server-side time of each build.
 
 ## Design Decisions
 
