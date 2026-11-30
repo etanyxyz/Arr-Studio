@@ -256,10 +256,19 @@ def normalize_queue(entry_id: str, kind: str, raw: dict, base_url: str) -> Queue
     )
 
 
-def normalize_history(entry_id: str, kind: str, raw: dict, base_url: str) -> ActivityItem | None:
+def normalize_history(
+    entry_id: str,
+    kind: str,
+    raw: dict,
+    base_url: str,
+    library_by_id: dict[int, Any] | None = None,
+) -> ActivityItem | None:
     """Normalise a history record into an ActivityItem, or None if irrelevant.
 
-    Unknown/irrelevant events return None (plan §12.1).
+    History records carry only the media id (`seriesId`/`movieId`), not the
+    slug or image; when `library_by_id` is provided we resolve the link and
+    poster from the library snapshot. Unknown/irrelevant events return None
+    (plan §12.1).
     """
     if not raw:
         return None
@@ -284,6 +293,9 @@ def normalize_history(entry_id: str, kind: str, raw: dict, base_url: str) -> Act
         year = movie.get("year")
         subtitle = str(year) if year else source_title
 
+    media_id = raw.get("seriesId" if kind == "sonarr" else "movieId")
+    linked = library_by_id.get(media_id) if library_by_id and media_id is not None else None
+
     return ActivityItem(
         entry_id=entry_id,
         kind=kind,
@@ -292,8 +304,9 @@ def normalize_history(entry_id: str, kind: str, raw: dict, base_url: str) -> Act
         title=_text(title),
         subtitle=_text(subtitle),
         date=iso_utc(raw.get("date")),
-        poster=raw.get("poster"),
+        poster=(linked.poster if linked else None) or raw.get("poster"),
         quality=_quality_name(raw),
+        web_url=linked.web_url if linked else None,
     )
 
 

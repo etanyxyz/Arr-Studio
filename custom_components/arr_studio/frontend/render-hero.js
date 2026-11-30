@@ -2,8 +2,8 @@
  * Arr Studio frontend - hero section: eyebrow, heading, server chips, disks, stats.
  */
 
-import { el } from "./dom.js?v=0.2.0";
-import { fmtSpeed } from "./format.js?v=0.2.0";
+import { el } from "./dom.js?v=0.2.1";
+import { fmtSpeed } from "./format.js?v=0.2.1";
 
 function fmtGib(n) {
   if (n === null || n === undefined) return "—";

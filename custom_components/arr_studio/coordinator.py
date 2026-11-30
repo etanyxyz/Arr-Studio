@@ -250,10 +250,11 @@ class ArrCoordinator(DataUpdateCoordinator[ServerSnapshot]):
 
         # 6. Counts and remaining payloads.
         health = normalize_health(health_raw)
+        library_by_id = {item.id: item for item in library}
         activity = tuple(
             item
             for item in (
-                normalize_history(entry_id, kind, raw, self.base_url)
+                normalize_history(entry_id, kind, raw, self.base_url, library_by_id)
                 for raw in history_raw
                 if isinstance(raw, dict)
             )

@@ -618,6 +618,14 @@ export const BASE_CSS = `
 .activity-row:hover { border-color: color-mix(in srgb, var(--as-accent), transparent 55%); }
 .activity-row:focus-visible { outline: 2px solid var(--as-accent); outline-offset: 2px; }
 .activity-row svg { width: 17px; height: 17px; color: var(--as-muted); flex: 0 0 auto; }
+.activity-thumb {
+  width: 34px;
+  height: 51px;
+  object-fit: cover;
+  border-radius: var(--as-radius-sm);
+  flex: 0 0 auto;
+  background: linear-gradient(150deg, #2a2a2a, #171717);
+}
 .activity-body { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 1px; }
 .activity-title { font-weight: 650; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .activity-sub { font-size: 11px; color: var(--as-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

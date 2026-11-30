@@ -271,6 +271,88 @@ class TestNormalizeHistory:
         result = normalize_history("entry1", "sonarr", raw, "http://test.local")
         assert result is None
 
+    def test_sonarr_history_links_to_library_item(self):
+        from custom_components.arr_studio.models import MediaItem
+
+        raw = {
+            "id": 42,
+            "seriesId": 7,
+            "episodeId": 99,
+            "date": "2026-11-23T14:30:00Z",
+            "eventType": "downloadFolderImported",
+            "sourceTitle": "New Girl",
+        }
+        linked = MediaItem(
+            entry_id="entry1",
+            kind="sonarr",
+            id=7,
+            title="New Girl",
+            poster="/api/arr_studio/cover/entry1/sonarr/7/poster",
+            web_url="http://test.local/series/new-girl",
+        )
+        result = normalize_history(
+            "entry1", "sonarr", raw, "http://test.local", {7: linked}
+        )
+        assert result is not None
+        assert result.poster == "/api/arr_studio/cover/entry1/sonarr/7/poster"
+        assert result.web_url == "http://test.local/series/new-girl"
+
+    def test_radarr_history_links_to_library_item(self):
+        from custom_components.arr_studio.models import MediaItem
+
+        raw = {
+            "id": 42,
+            "movieId": 1,
+            "date": "2026-11-23T14:30:00Z",
+            "eventType": "downloadFolderImported",
+            "sourceTitle": "The Last Frontier",
+        }
+        linked = MediaItem(
+            entry_id="entry1",
+            kind="radarr",
+            id=1,
+            title="The Last Frontier",
+            poster="/api/arr_studio/cover/entry1/radarr/1/poster",
+            web_url="http://test.local/movie/the-last-frontier",
+        )
+        result = normalize_history(
+            "entry1", "radarr", raw, "http://test.local", {1: linked}
+        )
+        assert result is not None
+        assert result.poster == "/api/arr_studio/cover/entry1/radarr/1/poster"
+        assert result.web_url == "http://test.local/movie/the-last-frontier"
+
+    def test_history_without_library_lookup_has_no_link(self):
+        raw = {
+            "id": 42,
+            "seriesId": 7,
+            "date": "2026-11-23T14:30:00Z",
+            "eventType": "downloadFolderImported",
+            "sourceTitle": "New Girl",
+        }
+        result = normalize_history("entry1", "sonarr", raw, "http://test.local")
+        assert result is not None
+        assert result.poster is None
+        assert result.web_url is None
+
+    def test_history_unknown_media_id_has_no_link(self):
+        from custom_components.arr_studio.models import MediaItem
+
+        raw = {
+            "id": 42,
+            "seriesId": 7,
+            "date": "2026-11-23T14:30:00Z",
+            "eventType": "downloadFolderImported",
+            "sourceTitle": "New Girl",
+        }
+        linked = MediaItem(entry_id="entry1", kind="sonarr", id=99, title="Other")
+        result = normalize_history(
+            "entry1", "sonarr", raw, "http://test.local", {99: linked}
+        )
+        assert result is not None
+        assert result.poster is None
+        assert result.web_url is None
+
 
 class TestNormalizeHealth:
     def test_normal(self):

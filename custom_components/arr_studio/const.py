@@ -1,6 +1,6 @@
 DOMAIN = "arr_studio"
 NAME = "Arr Studio"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 KIND_SONARR = "sonarr"
 KIND_RADARR = "radarr"

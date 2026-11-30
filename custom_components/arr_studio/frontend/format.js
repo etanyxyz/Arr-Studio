@@ -66,3 +66,27 @@ export function presentQuality(q) {
   if (!text || /^unknown$/i.test(text)) return null;
   return text;
 }
+
+/**
+ * Friendly display labels for known arr event names; unknown events keep
+ * their raw value (PascalCase fallback).
+ */
+const EVENT_LABELS = {
+  grabbed: "Grabbed",
+  downloadFolderImported: "Imported",
+  downloadFailed: "Failed",
+  downloadCancelled: "Cancelled",
+  downloadRejected: "Rejected",
+  episodeFileDeleted: "Episode deleted",
+  episodeFileRenamed: "Episode renamed",
+  movieFileDeleted: "Movie deleted",
+  movieFileRenamed: "Movie renamed",
+  episodeFileAdded: "Episode added",
+  movieFileAdded: "Movie added",
+};
+
+export function eventLabel(event) {
+  if (!event) return "";
+  if (EVENT_LABELS[event]) return EVENT_LABELS[event];
+  return String(event).replace(/([a-z])([A-Z])/g, "$1 $2");
+}

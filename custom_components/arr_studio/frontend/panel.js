@@ -9,23 +9,23 @@
 // Sub-module imports carry the integration version as a cache-buster: HA
 // serves the static path with a 31-day Cache-Control, so an unversioned
 // import would keep running stale code after an update.
-import { el, clear, emptyState } from "./dom.js?v=0.2.0";
-import { BASE_CSS } from "./styles.js?v=0.2.0";
-import { svgIcon } from "./icons.js?v=0.2.0";
+import { el, clear, emptyState } from "./dom.js?v=0.2.1";
+import { BASE_CSS } from "./styles.js?v=0.2.1";
+import { svgIcon } from "./icons.js?v=0.2.1";
 import {
   coverPath,
   fetchOverview,
   getCoverObjectUrl,
   releaseCovers,
   PLACEHOLDER_URL,
-} from "./api.js?v=0.2.0";
-import { loadState, saveState } from "./state.js?v=0.2.0";
-import { renderHero } from "./render-hero.js?v=0.2.0";
-import { renderRecent } from "./render-recent.js?v=0.2.0";
-import { renderQueue } from "./render-queue.js?v=0.2.0";
-import { renderActivity } from "./render-activity.js?v=0.2.0";
-import { fmtBytes, fmtRelative, presentQuality } from "./format.js?v=0.2.0";
-import { queuePhase } from "./status.js?v=0.2.0";
+} from "./api.js?v=0.2.1";
+import { loadState, saveState } from "./state.js?v=0.2.1";
+import { renderHero } from "./render-hero.js?v=0.2.1";
+import { renderRecent } from "./render-recent.js?v=0.2.1";
+import { renderQueue } from "./render-queue.js?v=0.2.1";
+import { renderActivity } from "./render-activity.js?v=0.2.1";
+import { fmtBytes, fmtRelative, presentQuality, eventLabel } from "./format.js?v=0.2.1";
+import { queuePhase } from "./status.js?v=0.2.1";
 
 const POLL_MS = 30000;
 const TABS = [
@@ -442,7 +442,7 @@ class ArrStudioPanel extends HTMLElement {
     } else if (this._state.tab === "downloads") {
       content.appendChild(renderQueue(this._filtered("queue"), loader, onOpen, hint));
     } else {
-      content.appendChild(renderActivity(this._filtered("activity"), onOpen, hint));
+      content.appendChild(renderActivity(this._filtered("activity"), loader, onOpen, hint));
     }
     this._setLive(this._payload.servers.every((server) => server.online));
     this._updateFooter();
@@ -574,7 +574,7 @@ class ArrStudioPanel extends HTMLElement {
     }
     const quality = presentQuality(item.quality);
     if (quality) rows.push(["Quality", quality]);
-    if (item.event) rows.push(["Event", (item.event || "").replace(/([a-z])([A-Z])/g, "$1 $2")]);
+    if (item.event) rows.push(["Event", eventLabel(item.event)]);
     if (rows.length) {
       for (const [k, v] of rows) {
         const row = el("div", { className: "row" });
@@ -603,9 +603,14 @@ class ArrStudioPanel extends HTMLElement {
     this._drawer.querySelector(".drawer-close").focus();
 
     if (this._hass) {
-      const posterPath = item.poster || coverPath(item, "poster");
-      const fanartPath = item.fanart || coverPath(item, "fanart");
-      const paths = item.poster ? [posterPath, fanartPath] : item.fanart ? [fanartPath, posterPath] : [posterPath];
+      const paths = [];
+      if (item.fanart) paths.push(item.fanart);
+      if (item.poster) paths.push(item.poster);
+      // coverPath() keys off the media id; history items carry the history id,
+      // so never build a fallback that could 404 on the wrong id.
+      if (!paths.length && !item.event) {
+        paths.push(coverPath(item, "poster"));
+      }
       (async () => {
         for (const path of paths) {
           const url = await getCoverObjectUrl(this._hass, path);

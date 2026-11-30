@@ -19,6 +19,9 @@ smoke checks against real servers.
   exact key set, `key` of `f"{kind}:{id}"` on every item, merged and sorted
   lists, per-server recent limit, error surfacing, and no credential tokens
   anywhere in the serialized payload.
+- `tests/test_services.py` — the `arr_studio.refresh` service handler:
+  accepts a single `ServiceCall` (HA's service-call convention), filters by
+  `entry_id`, no-ops on unknown ids, and skips entries without runtime data.
 
 Fixtures are captured responses from live instances:
 

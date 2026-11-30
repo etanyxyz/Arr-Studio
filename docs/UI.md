@@ -40,6 +40,14 @@
 - Summary chips above the rows when items wait for or block import
 - Error note on blocked or failed rows when the server reports one
 
+### Activity Feed
+- One row per recorded event: poster thumbnail (resolved from the library
+  snapshot) or kind icon, title, subtitle, friendly event label
+  (`grabbed` → "Grabbed", `downloadFolderImported` → "Imported", …; unknown
+  events keep the raw name), relative date
+- Rows open the same detail drawer as library and queue items, with the
+  "Open in server" link when the event's media resolves to a library entry
+
 ### Detail Drawer
 - Close button (top-right); backdrop click and ESC close (keyboard + scroll lock)
 - Metadata: title, subtitle, year, quality, monitored state, added time
