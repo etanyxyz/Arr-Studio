@@ -65,6 +65,10 @@ class ArrStudioPanel extends HTMLElement {
     this._onVisibility = () => {
       if (!document.hidden) this._load();
     };
+    this._eventDriven = false;
+    this._unsubRefresh = null;
+    this._subscriptionPending = false;
+    this._loadTimer = null;
     this._onHostKeydown = (event) => {
       if (event.key === "Escape") this._closeDrawer();
     };
@@ -78,6 +82,7 @@ class ArrStudioPanel extends HTMLElement {
       document.addEventListener("visibilitychange", this._onVisibility);
       this.addEventListener("keydown", this._onHostKeydown);
     }
+    this._subscribeToRefreshEvents();
     if (this._hass && !this._payload && !this._loading) {
       this._load();
     }
@@ -92,6 +97,8 @@ class ArrStudioPanel extends HTMLElement {
       clearInterval(this._footerTimer);
       this._footerTimer = null;
     }
+    this._teardownRefreshEvents();
+    clearTimeout(this._loadTimer);
     document.removeEventListener("visibilitychange", this._onVisibility);
     this.removeEventListener("keydown", this._onHostKeydown);
     releaseCovers();
@@ -100,7 +107,15 @@ class ArrStudioPanel extends HTMLElement {
   }
 
   set hass(value) {
+    const hadHass = !!this._hass;
     this._hass = value;
+    if (value && this._built && !this._eventDriven) {
+      this._subscribeToRefreshEvents();
+    }
+    if (!value && hadHass) {
+      this._teardownRefreshEvents();
+      this._startPolling();
+    }
     if (value && this._built && !this._payload && !this._loading) {
       this._load();
     }
@@ -300,6 +315,68 @@ class ArrStudioPanel extends HTMLElement {
     }
   }
 
+  /**
+   * Subscribe to the backend refresh event: the panel reloads the moment a
+   * refresh finishes instead of waiting for the poll interval. Falls back to
+   * the interval timer when the bus subscription is unavailable.
+   */
+  _subscribeToRefreshEvents() {
+    if (!this._hass || !this._hass.connection) return;
+    if (this._unsubRefresh || this._subscriptionPending) return;
+    const connection = this._hass.connection;
+    if (typeof connection.subscribeEvents !== "function") return;
+    this._subscriptionPending = true;
+    this._subscribeSession = (async () => {
+      try {
+        const unsub = await connection.subscribeEvents(
+          () => this._onRefreshEvent(),
+          "arr_studio_updated",
+        );
+        // Detached while the subscription was pending: drop it immediately.
+        if (!this.isConnected) {
+          try {
+            unsub();
+          } catch (_) {}
+          return;
+        }
+        this._unsubRefresh = unsub;
+        // The backend event now drives loads; the poll is only a fallback.
+        if (this._timer) {
+          clearInterval(this._timer);
+          this._timer = null;
+        }
+        this._eventDriven = true;
+      } catch (err) {
+        console.warn("Arr Studio: refresh event subscription failed", err);
+        this._eventDriven = false;
+        if (!this._timer) this._startPolling();
+      } finally {
+        this._subscriptionPending = false;
+      }
+    })();
+  }
+
+  _teardownRefreshEvents() {
+    if (this._unsubRefresh) {
+      try {
+        this._unsubRefresh();
+      } catch (_) {}
+      this._unsubRefresh = null;
+    }
+    this._eventDriven = false;
+    this._subscriptionPending = false;
+  }
+
+  _onRefreshEvent() {
+    if (!this.isConnected || document.hidden) return;
+    this._requestLoad();
+  }
+
+  _requestLoad() {
+    clearTimeout(this._loadTimer);
+    this._loadTimer = setTimeout(() => this._load(), 250);
+  }
+
   _startPolling() {
     if (this._timer) clearInterval(this._timer);
     this._timer = setInterval(() => {
@@ -325,11 +402,11 @@ class ArrStudioPanel extends HTMLElement {
       this._refreshBtn.removeAttribute("aria-busy");
       this._refreshBtn.classList.remove("spinning");
     }
-    this._load();
+    if (!this._eventDriven) this._load();
   }
 
   _load(manual = false) {
-    if (!this._hass || this._loading) return;
+    if (!this._hass || this._loading || !this.isConnected) return;
     this._loading = true;
     this._error = null;
     if (manual || !this._payload) this._renderContent();

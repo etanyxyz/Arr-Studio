@@ -19,7 +19,7 @@ from custom_components.arr_studio.api import (
     ArrConnectionError,
     ArrResponseError,
 )
-from custom_components.arr_studio.const import KIND_LABELS, KIND_SONARR
+from custom_components.arr_studio.const import EVENT_UPDATED, KIND_LABELS, KIND_SONARR
 from custom_components.arr_studio.models import MediaItem, ServerSnapshot
 from custom_components.arr_studio.normalize import (
     compute_missing,
@@ -273,7 +273,7 @@ class ArrCoordinator(DataUpdateCoordinator[ServerSnapshot]):
         }
 
         # 7. Snapshot.
-        return ServerSnapshot(
+        snapshot = ServerSnapshot(
             entry_id=entry_id,
             kind=kind,
             name=(status or {}).get("instanceName") or KIND_LABELS.get(kind, "Arr"),
@@ -290,3 +290,7 @@ class ArrCoordinator(DataUpdateCoordinator[ServerSnapshot]):
             speed_bps=speed_bps,
             updated_at=now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         )
+        # Notify the panel that fresh data is available; it reloads on the event
+        # instead of waiting for its next poll.
+        self.hass.bus.async_fire(EVENT_UPDATED, {"entry_id": entry_id})
+        return snapshot

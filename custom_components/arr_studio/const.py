@@ -30,6 +30,8 @@ COVER_URL_TEMPLATE = "/api/arr_studio/cover/{entry_id}/{kind}/{media_id}/{varian
 ALLOWED_VARIANTS = ("poster", "fanart", "banner")
 
 PANEL_URL_PATH = "arr-studio"
+EVENT_UPDATED = "arr_studio_updated"
+
 PANEL_ELEMENT = "arr-studio-panel"
 PANEL_TITLE = "Arr Studio"
 PANEL_ICON = "mdi:filmstrip-box-multiple"
