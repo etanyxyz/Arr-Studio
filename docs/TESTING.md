@@ -60,6 +60,56 @@ cp .env.example .env    # then fill in URLs and API keys
 .venv/bin/python scripts/live_smoke.py
 ```
 
+## CI end-to-end (Playwright)
+
+A full stack check runs the panel in a real browser: Home Assistant in Docker,
+two mock Sonarr/Radarr servers serving the captured fixtures, config entries
+created through the config-entries API, then Playwright drives the panel.
+
+- **Mock servers** — `tests/e2e/ci_mock_arr.py` (stdlib only) serves
+  `tests/fixtures/{sonarr,radarr}_*.json` over `/api/v3` with the real
+  `X-Api-Key` header check, covering `/system/status`, `/health`, `/diskspace`,
+  `/queue`, `/history`, `/calendar`, `/movie`, `/series` and the
+  `/mediacover/{id}/{variant}.jpg` endpoint (a generated 1x1 white PNG).
+- **Bootstrap** — `tests/e2e/bootstrap.py` waits for HA, creates the first user
+  via the onboarding API, seeds `.storage/onboarding` (and restarts the
+  container) so the instance is treated as onboarded, exchanges a login flow
+  for a token, then creates the Sonarr and Radarr entries via
+  `/api/config/config_entries/flow`. `--skip-onboarding` skips the onboarding
+  seed for an already-onboarded instance.
+- **Tests** — `tests/e2e/test_panel.py` (pytest + Playwright) logs in, opens
+  `/arr-studio`, and asserts the panel renders (topbar, hero, stats, server
+  chips, poster grid, footer), the Activity tab renders with friendly event
+  labels, the detail drawer opens and closes on Escape, the refresh button
+  fires the service and shows the toast, and zero console errors were logged.
+  It reads `HA_URL`, `CI_USER` and `CI_PASSWORD` from the environment.
+
+Running it locally (needs Docker):
+
+```bash
+# 1. Start a fresh HA container with the integration mounted in
+docker rm -f ha-ci 2>/dev/null || true
+mkdir -p /tmp/ci-config/custom_components
+cp -r custom_components/arr_studio /tmp/ci-config/custom_components/arr_studio
+docker run -d --name ha-ci --add-host host.docker.internal:host-gateway \
+  -p 8124:8123 -v /tmp/ci-config:/config ghcr.io/home-assistant/home-assistant:2025.1.4
+
+# 2. Start the mock servers (bound to all interfaces so the container can reach them)
+nohup python3 tests/e2e/ci_mock_arr.py --kind sonarr --bind 0.0.0.0 --port 18081 --api-key ci-api-key > /tmp/mock_sonarr.log 2>&1 &
+nohup python3 tests/e2e/ci_mock_arr.py --kind radarr --bind 0.0.0.0 --port 18082 --api-key ci-api-key > /tmp/mock_radarr.log 2>&1 &
+
+# 3. Bootstrap (onboard, log in, create both entries)
+python3 tests/e2e/bootstrap.py --container ha-ci --ha-url http://127.0.0.1:8124 \
+  --sonarr-url http://host.docker.internal:18081 \
+  --radarr-url http://host.docker.internal:18082 \
+  --api-key ci-api-key
+
+# 4. Run the panel tests (needs Playwright chromium installed:
+#    `pip install playwright pytest && python -m playwright install chromium`)
+HA_URL=http://127.0.0.1:8124 CI_USER=ciuser CI_PASSWORD=CiTestPass123! \
+  python -m pytest tests/e2e/test_panel.py -v
+```
+
 ## CI
 
 `.github/workflows/validate.yml` runs on every push and pull request:
@@ -67,6 +117,8 @@ cp .env.example .env    # then fill in URLs and API keys
 - `validate` — `ruff check .`, `pytest -q`, `node scripts/check_frontend.mjs`
 - `hassfest` — manifest and strings validation
 - `hacs` — HACS repository validation via `hacs/action`
+- `e2e` — fresh HA Docker container + mock Sonarr/Radarr servers, Playwright
+  panel tests (see "CI end-to-end" above)
 
 ## Phase checkpoints
 

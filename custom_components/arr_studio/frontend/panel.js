@@ -9,23 +9,23 @@
 // Sub-module imports carry the integration version as a cache-buster: HA
 // serves the static path with a 31-day Cache-Control, so an unversioned
 // import would keep running stale code after an update.
-import { el, clear, emptyState } from "./dom.js?v=0.2.1";
-import { BASE_CSS } from "./styles.js?v=0.2.1";
-import { svgIcon } from "./icons.js?v=0.2.1";
+import { el, clear, emptyState } from "./dom.js?v=0.2.2";
+import { BASE_CSS } from "./styles.js?v=0.2.2";
+import { svgIcon } from "./icons.js?v=0.2.2";
 import {
   coverPath,
   fetchOverview,
   getCoverObjectUrl,
   releaseCovers,
   PLACEHOLDER_URL,
-} from "./api.js?v=0.2.1";
-import { loadState, saveState } from "./state.js?v=0.2.1";
-import { renderHero } from "./render-hero.js?v=0.2.1";
-import { renderRecent } from "./render-recent.js?v=0.2.1";
-import { renderQueue } from "./render-queue.js?v=0.2.1";
-import { renderActivity } from "./render-activity.js?v=0.2.1";
-import { fmtBytes, fmtRelative, presentQuality, eventLabel } from "./format.js?v=0.2.1";
-import { queuePhase } from "./status.js?v=0.2.1";
+} from "./api.js?v=0.2.2";
+import { loadState, saveState } from "./state.js?v=0.2.2";
+import { renderHero } from "./render-hero.js?v=0.2.2";
+import { renderRecent } from "./render-recent.js?v=0.2.2";
+import { renderQueue } from "./render-queue.js?v=0.2.2";
+import { renderActivity } from "./render-activity.js?v=0.2.2";
+import { fmtBytes, fmtRelative, presentQuality, eventLabel } from "./format.js?v=0.2.2";
+import { queuePhase } from "./status.js?v=0.2.2";
 
 const POLL_MS = 30000;
 const TABS = [

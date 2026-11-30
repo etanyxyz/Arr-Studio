@@ -12,9 +12,10 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+from homeassistant.core import ServiceCall
+
 from custom_components.arr_studio.const import DOMAIN, SERVICE_REFRESH
 from custom_components.arr_studio.services import async_register_services
-from homeassistant.core import ServiceCall
 
 
 def _hass_with_entries(entries):

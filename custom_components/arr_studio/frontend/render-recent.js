@@ -2,10 +2,10 @@
  * Arr Studio frontend - recent additions poster grid.
  */
 
-import { el, emptyState } from "./dom.js?v=0.2.1";
-import { fmtRelative, presentQuality } from "./format.js?v=0.2.1";
-import { lazyCover, PLACEHOLDER_URL } from "./api.js?v=0.2.1";
-import { svgIcon } from "./icons.js?v=0.2.1";
+import { el, emptyState } from "./dom.js?v=0.2.2";
+import { fmtRelative, presentQuality } from "./format.js?v=0.2.2";
+import { lazyCover, PLACEHOLDER_URL } from "./api.js?v=0.2.2";
+import { svgIcon } from "./icons.js?v=0.2.2";
 
 const NEW_WINDOW_MS = 48 * 60 * 60 * 1000;
 

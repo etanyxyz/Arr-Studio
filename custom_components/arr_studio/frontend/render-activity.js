@@ -2,10 +2,10 @@
  * Arr Studio frontend - activity feed rows.
  */
 
-import { el, emptyState } from "./dom.js?v=0.2.1";
-import { fmtRelative, eventLabel } from "./format.js?v=0.2.1";
-import { kindIcon, svgIcon } from "./icons.js?v=0.2.1";
-import { lazyCover, PLACEHOLDER_URL } from "./api.js?v=0.2.1";
+import { el, emptyState } from "./dom.js?v=0.2.2";
+import { fmtRelative, eventLabel } from "./format.js?v=0.2.2";
+import { kindIcon, svgIcon } from "./icons.js?v=0.2.2";
+import { lazyCover, PLACEHOLDER_URL } from "./api.js?v=0.2.2";
 
 export function renderActivity(items, loader, onOpen, hint) {
   if (!items.length) {
