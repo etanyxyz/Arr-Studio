@@ -71,8 +71,13 @@ class ArrLatestPosterImage(ArrEntity, ImageEntity):
             except ArrError:
                 result = None
             if result is not None:
-                self._attr_content_type = result[1]
-                return result[0]
+                # Sanitize like the cover view: strip parameters and reject
+                # non-image types, so a 200 HTML error page falls back to the
+                # placeholder instead of 500-ing the image proxy (issue #13).
+                media_type = (result[1] or "").split(";", 1)[0].strip().lower()
+                if media_type.startswith("image/"):
+                    self._attr_content_type = media_type
+                    return result[0]
         placeholder = await self._async_placeholder()
         if placeholder is None:
             return None

@@ -125,6 +125,34 @@ def test_async_image_without_recent_items_uses_placeholder() -> None:
     assert result is not None
 
 
+def test_async_image_non_image_content_type_uses_placeholder() -> None:
+    """Regression (issue #13): a 200 non-image body (proxy error page) must
+    fall back to the placeholder, not poison the content type."""
+    entity = _entity(_snapshot())
+
+    async def html_cover(media_id: int, variant: str = "poster"):
+        return (b"<html>login page</html>", "text/html; charset=utf-8")
+
+    entity.coordinator.client.async_get_cover = html_cover
+    result = asyncio.run(entity.async_image())
+    assert result is not None
+    assert b"<svg" in result
+    assert entity._attr_content_type == "image/svg+xml"
+
+
+def test_async_image_strips_content_type_parameters() -> None:
+    """Regression (issue #13): content-type parameters are stripped."""
+    entity = _entity(_snapshot())
+
+    async def cover(media_id: int, variant: str = "poster"):
+        return (b"jpeg-bytes", "image/jpeg; charset=binary")
+
+    entity.coordinator.client.async_get_cover = cover
+    result = asyncio.run(entity.async_image())
+    assert result == b"jpeg-bytes"
+    assert entity._attr_content_type == "image/jpeg"
+
+
 def test_extra_state_attributes_scalars() -> None:
     """extra_state_attributes expose only scalar fields."""
     entity = _entity(_snapshot())
