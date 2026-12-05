@@ -23,7 +23,9 @@ TIMEOUT = 30_000
 def panel_page():
     """Log in and navigate to the panel; yield (page, console_errors)."""
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        # Root containers (sandbox runs) need --no-sandbox for Chromium.
+        launch_args = ["--no-sandbox"] if os.geteuid() == 0 else []
+        browser = p.chromium.launch(args=launch_args)
         context = browser.new_context(viewport={"width": 1440, "height": 900})
         page = context.new_page()
         console_errors: list[str] = []
@@ -109,3 +111,31 @@ def test_refresh_button_fires_service_and_toast(panel_page):
 def test_no_console_errors(panel_page):
     page, console_errors = panel_page
     assert console_errors == [], console_errors
+
+
+def test_timers_survive_reconnect(panel_page):
+    """Regression (issue #10): after detach/re-attach the footer timer must
+    run again, and either the poll fallback or the event subscription must
+    be active."""
+    page, console_errors = panel_page
+    panel = page.locator("arr-studio-panel")
+    panel.locator(".hero-title").wait_for(state="visible", timeout=TIMEOUT)
+
+    page.locator("arr-studio-panel").evaluate(
+        """el => {
+            const parent = el.parentNode;
+            el.remove();
+            parent.appendChild(el);
+        }"""
+    )
+    # Give the reconnected panel a moment to re-subscribe / restart timers.
+    page.wait_for_timeout(1000)
+    state = page.locator("arr-studio-panel").evaluate(
+        """el => ({
+            footerTimer: el._footerTimer !== null && el._footerTimer !== undefined,
+            pollTimer: el._timer !== null && el._timer !== undefined,
+            eventDriven: !!el._eventDriven,
+        })"""
+    )
+    assert state["footerTimer"], state
+    assert state["pollTimer"] or state["eventDriven"], state

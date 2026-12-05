@@ -78,10 +78,14 @@ class ArrStudioPanel extends HTMLElement {
     if (!this._built) {
       this._built = true;
       this._build();
-      this._startPolling();
       document.addEventListener("visibilitychange", this._onVisibility);
       this.addEventListener("keydown", this._onHostKeydown);
     }
+    // Disconnect clears the timers; restore them on every (re)connect so
+    // the polling fallback and the footer clock survive re-attachment
+    // (issue #10). A successful event subscription clears the poll timer
+    // again, keeping the footer timer running.
+    if (!this._timer) this._startPolling();
     this._subscribeToRefreshEvents();
     if (this._hass && !this._payload && !this._loading) {
       this._load();
@@ -99,6 +103,10 @@ class ArrStudioPanel extends HTMLElement {
     }
     this._teardownRefreshEvents();
     clearTimeout(this._loadTimer);
+    clearTimeout(this._searchTimer);
+    this._searchTimer = null;
+    clearTimeout(this._toastTimer);
+    this._toastTimer = null;
     document.removeEventListener("visibilitychange", this._onVisibility);
     this.removeEventListener("keydown", this._onHostKeydown);
     releaseCovers();
