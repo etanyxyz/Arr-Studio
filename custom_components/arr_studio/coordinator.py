@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -186,15 +186,19 @@ class ArrCoordinator(DataUpdateCoordinator[ServerSnapshot]):
             _LOGGER.warning("Arr Studio library refresh failed; keeping previous cache")
         self._library_due = now + timedelta(minutes=self._library_refresh_minutes)
 
-    def _update_speed_state(self, queue_raw: list[dict], now: datetime) -> int:
-        """Smooth per-download speed from size-left deltas; return the total."""
+    def _update_speed_state(self, queue_raw: list[dict], now: datetime) -> dict[str, int]:
+        """Smooth per-download speed from size-left deltas.
+
+        Returns the per-download speeds (keyed like `_speed_state`) so the
+        coordinator can attach them to individual queue items (issue #4).
+        """
         dt = (now - self._last_queue_at).total_seconds() if self._last_queue_at else 0.0
         previous = self._speed_state
         self._speed_state = {}
         if not queue_raw or dt > SPEED_MAX_DT:
             self._last_queue_at = now
-            return 0
-        total = 0.0
+            return {}
+        speeds: dict[str, int] = {}
         for raw in queue_raw:
             # `or` (not a get default) so an explicit null downloadId also
             # falls back to the queue id — otherwise every such item would
@@ -209,9 +213,9 @@ class ArrCoordinator(DataUpdateCoordinator[ServerSnapshot]):
                 delta_bytes = max(0, prev_size_left - size_left)
                 speed = SPEED_SMOOTHING * prev_speed + (1 - SPEED_SMOOTHING) * (delta_bytes / dt)
             self._speed_state[download_id] = (speed, size_left)
-            total += speed
+            speeds[download_id] = int(speed)
         self._last_queue_at = now
-        return int(total)
+        return speeds
 
     async def _async_update_data(self) -> ServerSnapshot:
         """Fetch fresh data for this server and build the snapshot."""
@@ -241,15 +245,17 @@ class ArrCoordinator(DataUpdateCoordinator[ServerSnapshot]):
         library = self._library
         recent = library[: self._recent_limit]
 
-        # 5. Queue items and smoothed download speed.
+        # 5. Queue items and smoothed download speed (per item and total).
+        queue_dicts = [raw for raw in queue_raw if isinstance(raw, dict)]
+        speeds = self._update_speed_state(queue_dicts, now)
         queue_items = tuple(
-            normalize_queue(entry_id, kind, raw, self.base_url)
-            for raw in queue_raw
-            if isinstance(raw, dict)
+            replace(
+                normalize_queue(entry_id, kind, raw, self.base_url),
+                speed_bps=speeds.get(str(raw.get("downloadId") or raw.get("id"))),
+            )
+            for raw in queue_dicts
         )
-        speed_bps = self._update_speed_state(
-            [raw for raw in queue_raw if isinstance(raw, dict)], now
-        )
+        speed_bps = sum(speeds.values())
 
         # 6. Counts and remaining payloads.
         health = normalize_health(health_raw)

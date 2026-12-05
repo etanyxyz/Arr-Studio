@@ -272,7 +272,9 @@ def normalize_queue(entry_id: str, kind: str, raw: dict, base_url: str) -> Queue
         size=size,
         size_left=size_left,
         eta_seconds=_eta_seconds(raw),
-        speed_bps=raw.get("speedbps"),
+        # Per-item speed is computed by the coordinator from sizeleft deltas;
+        # the Arr queue API has no speed field (issue #4).
+        speed_bps=None,
         status=_text(raw.get("status")) or "unknown",
         state=_text(raw.get("trackedDownloadState")) or "unknown",
         protocol=raw.get("protocol"),
