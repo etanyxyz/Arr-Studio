@@ -174,6 +174,35 @@ class TestNormalizeSeries:
         assert result.subtitle == "2020"
         assert result.meta == ()
 
+    def test_statistics_size_and_has_file(self):
+        """Regression (issue #3): real Sonarr series nest size in statistics
+        and carry no top-level hasFile."""
+        raw = {
+            "id": 34,
+            "title": "Severance",
+            "monitored": True,
+            "statistics": {"episodeCount": 8, "episodeFileCount": 8, "sizeOnDisk": 4823449600},
+        }
+        result = normalize_series("e1", raw, "http://test.local")
+        assert result.size == 4823449600
+        assert result.has_file is True
+
+    def test_statistics_without_files(self):
+        raw = {
+            "id": 1,
+            "title": "New Show",
+            "statistics": {"episodeCount": 8, "episodeFileCount": 0, "sizeOnDisk": 0},
+        }
+        result = normalize_series("e1", raw, "http://test.local")
+        assert result.size == 0
+        assert result.has_file is False
+
+    def test_missing_statistics_tolerated(self):
+        """Plan 4.3: statistics may be missing on freshly added items."""
+        result = normalize_series("e1", {"id": 1, "title": "Fresh"}, "http://test.local")
+        assert result.size == 0
+        assert result.has_file is False
+
 
 class TestNormalizeMovie:
     def test_basic(self):

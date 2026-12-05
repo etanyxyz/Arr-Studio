@@ -154,6 +154,14 @@ def normalize_series(entry_id: str, raw: dict, base_url: str) -> MediaItem:
     year = raw.get("year")
     network = raw.get("network")
     images = raw.get("images")
+    stats = raw.get("statistics") if isinstance(raw.get("statistics"), dict) else {}
+    # Real Sonarr series nest size under statistics and have no hasFile;
+    # keep a tolerant top-level fallback for older payloads (issue #3).
+    size = stats.get("sizeOnDisk") or raw.get("sizeOnDisk") or 0
+    if "hasFile" in raw:
+        has_file = bool(raw.get("hasFile"))
+    else:
+        has_file = (stats.get("episodeFileCount") or 0) > 0
 
     if network:
         subtitle = f"{network} · {year}" if year else str(network)
@@ -173,8 +181,8 @@ def normalize_series(entry_id: str, raw: dict, base_url: str) -> MediaItem:
         poster=cover_path(entry_id, "sonarr", media_id, "poster") if pick_image(images, "poster") else None,
         fanart=cover_path(entry_id, "sonarr", media_id, "fanart") if pick_image(images, "fanart") else None,
         monitored=bool(raw.get("monitored", True)),
-        has_file=bool(raw.get("hasFile", False)),
-        size=raw.get("sizeOnDisk", 0) or 0,
+        has_file=has_file,
+        size=size,
         quality=_quality_name(raw),
         overview=_text(raw.get("overview"))[:OVERVIEW_LIMIT],
         meta=_media_meta(network, raw.get("genres") or []),
