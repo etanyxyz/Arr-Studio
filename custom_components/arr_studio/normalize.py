@@ -324,6 +324,12 @@ def normalize_history(
         subtitle = str(year) if year else source_title
 
     media_id = raw.get("seriesId" if kind == "sonarr" else "movieId")
+    if media_id is None:
+        # Tolerate records without the top-level id: fall back to the nested
+        # series/movie object when includes were requested (issue #15).
+        nested = raw.get("series") if kind == "sonarr" else raw.get("movie")
+        if isinstance(nested, dict):
+            media_id = nested.get("id")
     linked = library_by_id.get(media_id) if library_by_id and media_id is not None else None
 
     return ActivityItem(

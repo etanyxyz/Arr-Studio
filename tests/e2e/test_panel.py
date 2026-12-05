@@ -80,6 +80,9 @@ def test_activity_tab_renders(panel_page):
     # A friendly event label is rendered next to the item (not the raw event name).
     sub_texts = panel.locator(".activity-sub").all_inner_texts()
     assert any("Imported" in t for t in sub_texts), sub_texts
+    # History records link to library items, so thumbnails render (issue #15).
+    thumbs = panel.locator(".activity-row img.activity-thumb")
+    assert thumbs.count() >= 1
 
 
 def test_drawer_opens_and_closes(panel_page):

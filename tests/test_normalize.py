@@ -416,6 +416,60 @@ class TestNormalizeHistory:
         assert result.poster is None
         assert result.web_url is None
 
+    def test_history_falls_back_to_nested_series_id(self):
+        """Regression (issue #15): records without seriesId resolve the link
+        from the nested series object."""
+        from custom_components.arr_studio.models import MediaItem
+
+        raw = {
+            "id": 42,
+            "date": "2026-11-23T14:30:00Z",
+            "eventType": "downloadFolderImported",
+            "sourceTitle": "New Girl",
+            "series": {"id": 7, "title": "New Girl", "titleSlug": "new-girl"},
+        }
+        linked = MediaItem(
+            entry_id="entry1",
+            kind="sonarr",
+            id=7,
+            title="New Girl",
+            poster="/api/arr_studio/cover/entry1/sonarr/7/poster",
+            web_url="http://test.local/series/new-girl",
+        )
+        result = normalize_history(
+            "entry1", "sonarr", raw, "http://test.local", {7: linked}
+        )
+        assert result is not None
+        assert result.poster == "/api/arr_studio/cover/entry1/sonarr/7/poster"
+        assert result.web_url == "http://test.local/series/new-girl"
+
+    def test_history_falls_back_to_nested_movie_id(self):
+        """Regression (issue #15): Radarr records without movieId resolve the
+        link from the nested movie object."""
+        from custom_components.arr_studio.models import MediaItem
+
+        raw = {
+            "id": 42,
+            "date": "2026-11-23T14:30:00Z",
+            "eventType": "downloadFolderImported",
+            "sourceTitle": "The Last Frontier",
+            "movie": {"id": 1, "title": "The Last Frontier", "titleSlug": "the-last-frontier"},
+        }
+        linked = MediaItem(
+            entry_id="entry1",
+            kind="radarr",
+            id=1,
+            title="The Last Frontier",
+            poster="/api/arr_studio/cover/entry1/radarr/1/poster",
+            web_url="http://test.local/movie/the-last-frontier",
+        )
+        result = normalize_history(
+            "entry1", "radarr", raw, "http://test.local", {1: linked}
+        )
+        assert result is not None
+        assert result.poster == "/api/arr_studio/cover/entry1/radarr/1/poster"
+        assert result.web_url == "http://test.local/movie/the-last-frontier"
+
 
 class TestNormalizeHealth:
     def test_normal(self):

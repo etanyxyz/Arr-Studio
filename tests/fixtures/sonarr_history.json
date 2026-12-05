@@ -1,6 +1,8 @@
 [
   {
     "id": 1,
+    "seriesId": 34,
+    "episodeId": 9001,
     "date": "2026-11-23T15:12:00Z",
     "eventType": "downloadFolderImported",
     "sourceTitle": "Severance.S02E04.1080p.WEB-DL",
@@ -25,6 +27,8 @@
   },
   {
     "id": 2,
+    "seriesId": 34,
+    "episodeId": 9002,
     "date": "2026-11-23T14:30:00Z",
     "eventType": "downloadFolderImported",
     "sourceTitle": "Severance.S02E03.1080p.WEB-DL",
