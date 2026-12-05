@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -98,24 +99,42 @@ def compute_progress(size: int, size_left: int) -> float | None:
     return round(max(0.0, min(1.0, progress)), 6)
 
 
+_TIMESPAN_RE = re.compile(r"^(?:(\d+)\.)?(\d+):(\d+):(\d+)(?:\.\d+)?$")
+
+
 def parse_timeleft(value: str | None) -> int | None:
-    """Parse a .NET TimeSpan (`d.HH:MM:SS` / `HH:MM:SS`) or bare seconds to seconds."""
+    """Parse a .NET TimeSpan to seconds.
+
+    Accepts `d.HH:MM:SS` / `HH:MM:SS` with an optional fractional-seconds
+    tail (the .NET "c" format appends `.fffffff` when non-zero, e.g.
+    `00:05:12.5000000`), or bare seconds (issue #9).
+    """
     if not value:
         return None
     text = str(value).strip()
-    days = 0
-    if "." in text:
-        day_part, text = text.split(".", 1)
-        if not day_part.isdigit():
-            return None
-        days = int(day_part)
-    parts = text.split(":")
-    if len(parts) == 3 and all(part.isdigit() for part in parts):
-        hours, minutes, seconds = (int(part) for part in parts)
+    match = _TIMESPAN_RE.match(text)
+    if match:
+        days = int(match.group(1) or 0)
+        hours, minutes, seconds = (int(match.group(i)) for i in (2, 3, 4))
         return days * 86400 + hours * 3600 + minutes * 60 + seconds
-    if len(parts) == 1 and parts[0].isdigit():
-        return days * 86400 + int(parts[0])
+    if text.isdigit():
+        return int(text)
     return None
+
+
+def _eta_seconds(raw: dict) -> int | None:
+    """ETA from `estimatedCompletionTime` when in the future, else `timeleft`.
+
+    Plan §4.3: prefer estimatedCompletionTime; parse timeleft only as fallback.
+    """
+    ect = parse_datetime(raw.get("estimatedCompletionTime"))
+    if ect is not None:
+        if ect.tzinfo is None:
+            ect = ect.replace(tzinfo=timezone.utc)
+        remaining = int((ect - datetime.now(timezone.utc)).total_seconds())
+        if remaining > 0:
+            return remaining
+    return parse_timeleft(raw.get("timeleft"))
 
 
 def parse_datetime(value: str | None) -> datetime | None:
@@ -243,7 +262,7 @@ def normalize_queue(entry_id: str, kind: str, raw: dict, base_url: str) -> Queue
         progress=compute_progress(size, size_left),
         size=size,
         size_left=size_left,
-        eta_seconds=parse_timeleft(raw.get("timeleft")),
+        eta_seconds=_eta_seconds(raw),
         speed_bps=raw.get("speedbps"),
         status=_text(raw.get("status")) or "unknown",
         state=_text(raw.get("trackedDownloadState")) or "unknown",

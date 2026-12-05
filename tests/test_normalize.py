@@ -91,6 +91,40 @@ class TestParseTimeleft:
     def test_none(self):
         assert parse_timeleft(None) is None
 
+    def test_fractional_seconds(self):
+        """Regression (issue #9): .NET 'c' format appends .fffffff fractions."""
+        assert parse_timeleft("00:05:12.5000000") == 312
+
+    def test_fractional_seconds_with_days(self):
+        assert parse_timeleft("1.02:03:04.5000000") == 93784
+
+    def test_negative_is_none(self):
+        assert parse_timeleft("-00:00:01") is None
+
+
+class TestEtaSeconds:
+    def test_prefers_future_estimated_completion_time(self):
+        from datetime import datetime, timedelta, timezone
+
+        from custom_components.arr_studio.normalize import _eta_seconds
+
+        future = (datetime.now(timezone.utc) + timedelta(seconds=300)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        raw = {"estimatedCompletionTime": future, "timeleft": "00:05:12"}
+        assert 295 <= _eta_seconds(raw) <= 300
+
+    def test_past_estimated_completion_time_falls_back_to_timeleft(self):
+        from custom_components.arr_studio.normalize import _eta_seconds
+
+        raw = {"estimatedCompletionTime": "2020-01-01T00:00:00Z", "timeleft": "00:05:12"}
+        assert _eta_seconds(raw) == 312
+
+    def test_no_estimated_completion_time_uses_timeleft(self):
+        from custom_components.arr_studio.normalize import _eta_seconds
+
+        assert _eta_seconds({"timeleft": "00:05:12.2500000"}) == 312
+
 
 class TestParseDatetime:
     def test_valid(self):
