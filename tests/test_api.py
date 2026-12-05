@@ -315,6 +315,35 @@ class TestArrClient:
         with pytest.raises(ArrResponseError):
             await client.async_get_status()
 
+    async def test_non_json_content_type_maps_to_arr_error(self):
+        """Regression (issue #7): 200 with a non-JSON content type must raise
+        ArrResponseError, not a raw aiohttp.ContentTypeError."""
+        import aiohttp
+
+        client = self._make_client()
+        resp = MagicMock()
+        resp.status = 200
+        resp.json = AsyncMock(
+            side_effect=aiohttp.ContentTypeError(
+                MagicMock(), (), message="Attempt to decode JSON with unexpected mimetype"
+            )
+        )
+        client._session.get = AsyncMock(return_value=resp)
+        with pytest.raises(ArrResponseError):
+            await client.async_get_status()
+
+    async def test_malformed_json_maps_to_arr_error(self):
+        """Regression (issue #7): a malformed JSON body must raise ArrResponseError."""
+        import json
+
+        client = self._make_client()
+        resp = MagicMock()
+        resp.status = 200
+        resp.json = AsyncMock(side_effect=json.JSONDecodeError("Expecting value", "<body>", 0))
+        client._session.get = AsyncMock(return_value=resp)
+        with pytest.raises(ArrResponseError):
+            await client.async_get_status()
+
     async def test_async_session_sync_helper(self):
         """_async_session accepts a sync helper (new HA returns the session directly)."""
         from unittest import mock

@@ -140,6 +140,11 @@ class ArrClient:
         try:
             self._raise_for_status(resp, path)
             return await resp.json()
+        except (aiohttp.ContentTypeError, ValueError) as err:
+            # Non-JSON body or wrong content type (e.g. a proxy error page
+            # served with HTTP 200). Map it into the Arr error taxonomy so
+            # the config flow and coordinator handle it cleanly (issue #7).
+            raise ArrResponseError(f"Invalid JSON response for {path}") from err
         finally:
             resp.close()
 
