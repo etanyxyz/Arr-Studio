@@ -2,11 +2,11 @@
  * Arr Studio frontend - active download rows.
  */
 
-import { el, emptyState } from "./dom.js?v=0.2.2";
-import { fmtBytes, fmtEta, fmtSpeed, pct } from "./format.js?v=0.2.2";
-import { lazyCover, PLACEHOLDER_URL } from "./api.js?v=0.2.2";
-import { queuePhase } from "./status.js?v=0.2.2";
-import { svgIcon } from "./icons.js?v=0.2.2";
+import { el, emptyState } from "./dom.js?v=0.2.3";
+import { fmtBytes, fmtEta, fmtSpeed, pct } from "./format.js?v=0.2.3";
+import { lazyCover, PLACEHOLDER_URL } from "./api.js?v=0.2.3";
+import { queuePhase } from "./status.js?v=0.2.3";
+import { svgIcon } from "./icons.js?v=0.2.3";
 
 // Phases worth summarising above the rows (downloading is the default state).
 const SUMMARY_PHASES = [
