@@ -16,7 +16,11 @@ from custom_components.arr_studio.image import ArrLatestPosterImage
 from custom_components.arr_studio.models import MediaItem, ServerSnapshot
 
 
-def _snapshot() -> ServerSnapshot:
+def _snapshot(
+    updated_at: str | None = None,
+    added: str | None = None,
+    item_id: int = 42,
+) -> ServerSnapshot:
     """A snapshot with one recent item."""
     return ServerSnapshot(
         entry_id="entry-1",
@@ -30,14 +34,16 @@ def _snapshot() -> ServerSnapshot:
             MediaItem(
                 entry_id="entry-1",
                 kind=KIND_SONARR,
-                id=42,
+                id=item_id,
                 title="The Test Show",
+                added=added,
             ),
         ),
         queue=(),
         activity=(),
         disk=None,
         counts={},
+        updated_at=updated_at,
     )
 
 
@@ -158,3 +164,63 @@ def test_extra_state_attributes_scalars() -> None:
     entity = _entity(_snapshot())
     attrs = entity.extra_state_attributes
     assert attrs == {"title": "The Test Show", "kind": KIND_SONARR, "item_id": 42}
+
+
+def test_async_image_caches_per_item() -> None:
+    """Regression (issue #2): repeated requests for an unchanged latest item
+    must not re-fetch the cover from the Arr server."""
+    entity = _entity(_snapshot(added="2026-11-20T10:00:00Z"))
+    calls = 0
+
+    async def counting_cover(media_id: int, variant: str = "poster"):
+        nonlocal calls
+        calls += 1
+        return (b"jpeg-bytes", "image/jpeg")
+
+    entity.coordinator.client.async_get_cover = counting_cover
+
+    async def run() -> None:
+        for _ in range(3):
+            assert await entity.async_image() == b"jpeg-bytes"
+
+    asyncio.run(run())
+    assert calls == 1
+    assert entity._attr_content_type == "image/jpeg"
+
+
+def test_async_image_refetches_when_item_changes() -> None:
+    """Regression (issue #2): a new latest item invalidates the cache."""
+    entity = _entity(_snapshot(added="2026-11-20T10:00:00Z", item_id=42))
+    calls = 0
+
+    async def counting_cover(media_id: int, variant: str = "poster"):
+        nonlocal calls
+        calls += 1
+        return (b"jpeg-bytes", "image/jpeg")
+
+    entity.coordinator.client.async_get_cover = counting_cover
+
+    async def run() -> None:
+        await entity.async_image()
+        entity.coordinator.data = _snapshot(added="2026-11-21T10:00:00Z", item_id=43)
+        await entity.async_image()
+
+    asyncio.run(run())
+    assert calls == 2
+
+
+def test_image_last_updated_tracks_item_added_not_poll_time() -> None:
+    """Regression (issue #2): the state must not churn on every poll while
+    the latest item is unchanged."""
+    from custom_components.arr_studio.normalize import parse_datetime
+
+    entity = _entity(
+        _snapshot(updated_at="2026-11-23T15:00:00Z", added="2026-11-20T10:00:00Z")
+    )
+    first = entity.image_last_updated
+    assert first == parse_datetime("2026-11-20T10:00:00Z")
+    # Next poll: only updated_at changed.
+    entity.coordinator.data = _snapshot(
+        updated_at="2026-11-23T15:00:30Z", added="2026-11-20T10:00:00Z"
+    )
+    assert entity.image_last_updated == first

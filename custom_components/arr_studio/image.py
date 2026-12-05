@@ -27,6 +27,12 @@ class ArrLatestPosterImage(ArrEntity, ImageEntity):
     def __init__(self, coordinator: ArrCoordinator) -> None:
         super().__init__(coordinator, "latest_poster")
         self._attr_name = "Latest poster"
+        # Poster cache keyed by the latest item's identity (issue #2): the
+        # bytes are reused until the newest item actually changes.
+        self._cached_key: tuple[str, int, str | None] | None = None
+        self._cached_bytes: bytes | None = None
+        self._cached_type: str | None = None
+        self._placeholder_bytes: bytes | None = None
 
     async def async_added_to_hass(self) -> None:
         """Initialize the image part now that the platform has set hass.
@@ -48,7 +54,17 @@ class ArrLatestPosterImage(ArrEntity, ImageEntity):
 
     @property
     def image_last_updated(self) -> datetime | None:
-        """When the underlying snapshot was last updated."""
+        """When the underlying poster last changed (issue #2).
+
+        Keyed to the latest item's `added` date rather than the snapshot
+        poll time, so the entity state (and the frontend entity picture)
+        stays stable between polls while the newest item is unchanged.
+        """
+        item = self._latest_item()
+        if item is not None:
+            added = parse_datetime(item.added)
+            if added is not None:
+                return added
         snapshot = self._snapshot()
         if snapshot is None or not snapshot.updated_at:
             return None
@@ -56,16 +72,23 @@ class ArrLatestPosterImage(ArrEntity, ImageEntity):
 
     async def _async_placeholder(self) -> tuple[bytes, str] | None:
         """Bundled placeholder image, or None when it is unavailable."""
-        try:
-            data = await self.hass.async_add_executor_job(PLACEHOLDER_PATH.read_bytes)
-        except OSError:
-            return None
-        return data, "image/svg+xml"
+        if self._placeholder_bytes is None:
+            try:
+                self._placeholder_bytes = await self.hass.async_add_executor_job(
+                    PLACEHOLDER_PATH.read_bytes
+                )
+            except OSError:
+                return None
+        return self._placeholder_bytes, "image/svg+xml"
 
     async def async_image(self) -> bytes | None:
-        """Latest poster bytes; never raises (falls back to the placeholder)."""
+        """Latest poster bytes; cached per item, never raises (issue #2)."""
         item = self._latest_item()
         if item is not None:
+            key = (item.kind, item.id, item.added)
+            if key == self._cached_key and self._cached_bytes is not None:
+                self._attr_content_type = self._cached_type
+                return self._cached_bytes
             try:
                 result = await self.coordinator.client.async_get_cover(item.id, "poster")
             except ArrError:
@@ -76,6 +99,9 @@ class ArrLatestPosterImage(ArrEntity, ImageEntity):
                 # placeholder instead of 500-ing the image proxy (issue #13).
                 media_type = (result[1] or "").split(";", 1)[0].strip().lower()
                 if media_type.startswith("image/"):
+                    self._cached_key = key
+                    self._cached_bytes = result[0]
+                    self._cached_type = media_type
                     self._attr_content_type = media_type
                     return result[0]
         placeholder = await self._async_placeholder()
