@@ -470,6 +470,45 @@ class TestComputeMissing:
         ]
         assert compute_missing("sonarr", library, True) == 1
 
+    def test_sonarr_counts_episode_deficit_from_statistics(self):
+        """Regression (issue #1): real Sonarr series have no hasFile; the
+        deficit comes from statistics.episodeCount - episodeFileCount."""
+        library = [
+            {"id": 1, "monitored": True,
+             "statistics": {"episodeCount": 8, "episodeFileCount": 0}},
+            {"id": 2, "monitored": True,
+             "statistics": {"episodeCount": 8, "episodeFileCount": 8}},
+            {"id": 3, "monitored": True,
+             "statistics": {"episodeCount": 10, "episodeFileCount": 7}},
+        ]
+        assert compute_missing("sonarr", library, False) == 11
+
+    def test_sonarr_unmonitored_series_not_counted(self):
+        library = [
+            {"id": 1, "monitored": False,
+             "statistics": {"episodeCount": 8, "episodeFileCount": 0}},
+        ]
+        assert compute_missing("sonarr", library, False) == 0
+        assert compute_missing("sonarr", library, True) == 1
+
+    def test_sonarr_missing_statistics_skipped(self):
+        """Plan 4.3: statistics may be absent on freshly added items."""
+        assert compute_missing("sonarr", [{"id": 1, "monitored": True}], False) == 0
+
+    def test_sonarr_never_negative(self):
+        library = [
+            {"id": 1, "monitored": True,
+             "statistics": {"episodeCount": 2, "episodeFileCount": 5}},
+        ]
+        assert compute_missing("sonarr", library, False) == 0
+
+    def test_radarr_monitored_without_file_counted(self):
+        library = [
+            {"id": 1, "monitored": True, "hasFile": False},
+            {"id": 2, "monitored": True, "hasFile": True},
+        ]
+        assert compute_missing("radarr", library, False) == 1
+
 
 class TestMergeCounts:
     def test_merge(self):

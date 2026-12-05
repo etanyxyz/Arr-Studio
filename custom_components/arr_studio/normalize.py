@@ -6,6 +6,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
+from custom_components.arr_studio.const import KIND_SONARR
 from custom_components.arr_studio.models import ActivityItem, DiskInfo, MediaItem, QueueItem
 
 META_LIMIT = 3
@@ -366,8 +367,11 @@ def normalize_disks(raw: list | None) -> tuple[DiskInfo, ...]:
 def compute_missing(kind: str, library: list[dict], show_unmonitored: bool) -> int:
     """Count missing library items (plan §12.1).
 
-    Unmonitored items only count when `show_unmonitored` is True; monitored
-    items count when they explicitly have no file.
+    Sonarr series carry no `hasFile`; a monitored series contributes its
+    episode deficit (`statistics.episodeCount - episodeFileCount`), matching
+    the plan's episode-level example (issue #1). Radarr movies count when
+    monitored and explicitly without a file. Unmonitored items only count
+    (as one each) when `show_unmonitored` is True.
     """
     count = 0
     for item in library:
@@ -376,6 +380,15 @@ def compute_missing(kind: str, library: list[dict], show_unmonitored: bool) -> i
         if not item.get("monitored", True):
             if show_unmonitored:
                 count += 1
+            continue
+        if kind == KIND_SONARR:
+            stats = item.get("statistics")
+            if not isinstance(stats, dict):
+                continue
+            files = stats.get("episodeFileCount")
+            episodes = stats.get("episodeCount")
+            if isinstance(files, int) and isinstance(episodes, int):
+                count += max(0, episodes - files)
         elif item.get("hasFile") is False:
             count += 1
     return count
