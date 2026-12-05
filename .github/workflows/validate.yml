@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install "homeassistant==2025.1.4" pytest pytest-asyncio ruff
+      - run: pip install "homeassistant==2025.6.0" pytest pytest-asyncio ruff
       - run: ruff check .
       - run: pytest -q
       - uses: actions/setup-node@v4
@@ -50,7 +50,7 @@ jobs:
       CI_USER: ciuser
       CI_PASSWORD: CiTestPass123!
       API_KEY: ci-api-key
-      HA_IMAGE: ghcr.io/home-assistant/home-assistant:2025.1.4
+      HA_IMAGE: ghcr.io/home-assistant/home-assistant:2025.6.0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
