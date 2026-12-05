@@ -139,3 +139,46 @@ def test_timers_survive_reconnect(panel_page):
     )
     assert state["footerTimer"], state
     assert state["pollTimer"] or state["eventDriven"], state
+
+
+def test_drawer_focus_trap_and_restore(panel_page):
+    """Regression (issue #11): Tab wraps within the drawer in both directions
+    and Escape returns focus to the opening card (shadow-DOM activeElement)."""
+    page, console_errors = panel_page
+    panel = page.locator("arr-studio-panel")
+    panel.locator(".tab[data-tab=recent]").click()
+    panel.locator(".poster-card").first.click()
+    drawer = panel.locator("#detail-drawer")
+    assert drawer.is_visible()
+
+    def active_class():
+        return page.locator("arr-studio-panel").evaluate(
+            "el => el.shadowRoot.activeElement ? el.shadowRoot.activeElement.className : null"
+        )
+
+    def focus_last():
+        page.locator("arr-studio-panel").evaluate(
+            """el => {
+                const drawer = el.shadowRoot.querySelector('#detail-drawer');
+                const f = [...drawer.querySelectorAll('button, a[href]')]
+                    .filter(n => n.offsetParent !== null);
+                f[f.length - 1].focus();
+            }"""
+        )
+
+    # Forward Tab from the last control must wrap to the first (not escape).
+    focus_last()
+    last_cls = active_class()
+    assert last_cls, "expected a focused control inside the drawer"
+    page.keyboard.press("Tab")
+    assert "drawer-close" in (active_class() or ""), "Tab from last must wrap to first"
+
+    # Shift+Tab from the last control must go to the previous one (not stay).
+    focus_last()
+    page.keyboard.press("Shift+Tab")
+    assert active_class() != last_cls, "Shift+Tab must move to the previous control"
+
+    # Escape closes and restores focus to the opening card.
+    page.keyboard.press("Escape")
+    assert not drawer.is_visible()
+    assert "poster-card" in (active_class() or ""), "focus must return to the opening card"

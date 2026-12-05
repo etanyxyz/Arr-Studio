@@ -684,7 +684,9 @@ class ArrStudioPanel extends HTMLElement {
     this._drawer.hidden = false;
     this._backdrop.hidden = false;
     this._root.classList.add("drawer-open");
-    this._lastFocused = document.activeElement;
+    // Focus lives inside the shadow root: document.activeElement would be
+    // the host element, so capture the shadow root's activeElement (issue #11).
+    this._lastFocused = this._shadow.activeElement || document.activeElement;
     this._drawer.querySelector(".drawer-close").focus();
 
     if (this._hass) {
@@ -720,10 +722,14 @@ class ArrStudioPanel extends HTMLElement {
     if (!focusable.length) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
-    if (event.shiftKey && (document.activeElement === first || !this._drawer.contains(document.activeElement))) {
+    // Inside a shadow root document.activeElement is the host, which never
+    // matches the inner controls — use the shadow root's activeElement so
+    // the trap wraps correctly in both directions (issue #11).
+    const active = this._shadow.activeElement || document.activeElement;
+    if (event.shiftKey && (active === first || !this._drawer.contains(active))) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && active === last) {
       event.preventDefault();
       first.focus();
     }
