@@ -2,10 +2,10 @@
 name = "arr-studio-dev"
 version = "0.1.0"
 description = "Development tooling for the Arr Studio Home Assistant integration"
-requires-python = ">=3.12"
+requires-python = ">=3.13"
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py313"
 line-length = 100
 extend-exclude = ["dev", "docs"]
 

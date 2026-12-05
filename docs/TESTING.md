@@ -30,7 +30,7 @@ Fixtures are captured responses from live instances:
 
 ## Running
 
-The development venv (Python 3.12, `homeassistant 2025.1.4`, `pytest`,
+The development venv (Python 3.13, `homeassistant 2025.6.0`, `pytest`,
 `pytest-asyncio`, `ruff`) is created at the repo root:
 
 ```bash
