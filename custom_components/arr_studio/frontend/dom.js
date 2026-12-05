@@ -6,7 +6,12 @@
  */
 
 function addChild(node, child) {
-  if (typeof child === "string") {
+  if (Array.isArray(child)) {
+    // Arrays of children are flattened, not silently dropped (issue #5).
+    for (const nested of child) {
+      addChild(node, nested);
+    }
+  } else if (typeof child === "string") {
     node.appendChild(document.createTextNode(child));
   } else if (child instanceof Node) {
     node.appendChild(child);
