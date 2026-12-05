@@ -196,7 +196,10 @@ class ArrCoordinator(DataUpdateCoordinator[ServerSnapshot]):
             return 0
         total = 0.0
         for raw in queue_raw:
-            download_id = str(raw.get("downloadId", raw.get("id")))
+            # `or` (not a get default) so an explicit null downloadId also
+            # falls back to the queue id — otherwise every such item would
+            # share the key "None" and corrupt each other's deltas (issue #12).
+            download_id = str(raw.get("downloadId") or raw.get("id"))
             size_left = raw.get("sizeleft", 0) or 0
             prev = previous.get(download_id)
             if prev is None or dt <= 0:

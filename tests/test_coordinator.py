@@ -67,3 +67,28 @@ def test_event_payload_carries_entry_id():
     event_type, data = hass.bus.async_fire.call_args[0]
     assert event_type == EVENT_UPDATED
     assert data == {"entry_id": "entry-1"}
+
+
+def test_speed_state_null_download_id_uses_queue_id():
+    """Regression (issue #12): items with downloadId=null must not collide
+    under a single 'None' key; each falls back to its own queue id."""
+    from datetime import datetime, timezone
+
+    hass, coordinator = _make_coordinator()
+    now = datetime.now(timezone.utc)
+    queue = [
+        {"id": 1, "downloadId": None, "sizeleft": 1000},
+        {"id": 2, "downloadId": None, "sizeleft": 5000},
+    ]
+    coordinator._update_speed_state(queue, now)
+    assert set(coordinator._speed_state.keys()) == {"1", "2"}
+
+
+def test_speed_state_missing_download_id_uses_queue_id():
+    """Absent downloadId keeps falling back to the queue id."""
+    from datetime import datetime, timezone
+
+    hass, coordinator = _make_coordinator()
+    now = datetime.now(timezone.utc)
+    coordinator._update_speed_state([{"id": 7, "sizeleft": 100}], now)
+    assert set(coordinator._speed_state.keys()) == {"7"}
