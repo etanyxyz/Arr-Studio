@@ -32,17 +32,23 @@ async def _async_version(hass: HomeAssistant) -> str:
 
 
 async def async_register_frontend(hass: HomeAssistant) -> None:
-    """Register the static files and the sidebar panel (idempotent)."""
-    if hass.data.get(DATA_FRONTEND_REGISTERED):
-        return
+    """Register the static files (once) and the sidebar panel (idempotent).
+
+    Panel registration is retried on every call: an options reload of the
+    last entry removes the panel on unload, and the following setup must
+    restore it (issue #8).
+    """
     if "frontend" not in hass.config.components:
         _LOGGER.warning("Frontend component not loaded; skipping Arr Studio panel")
         return
 
-    files = Path(__file__).parent / "frontend"
-    await hass.http.async_register_static_paths(
-        [StaticPathConfig(FRONTEND_STATIC_URL, str(files), True)]
-    )
+    if not hass.data.get(DATA_FRONTEND_REGISTERED):
+        files = Path(__file__).parent / "frontend"
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(FRONTEND_STATIC_URL, str(files), True)]
+        )
+        hass.data[DATA_FRONTEND_REGISTERED] = True
+
     version = await _async_version(hass)
     try:
         async_register_built_in_panel(
@@ -63,9 +69,8 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
         )
     except (ValueError, RuntimeError) as err:
         _LOGGER.debug("Arr Studio panel already registered: %s", err)
-    hass.data[DATA_FRONTEND_REGISTERED] = True
 
 
 def async_remove_panel(hass: HomeAssistant) -> None:
     """Remove the sidebar panel (called when the last entry unloads)."""
-    frontend.async_remove_panel(hass, PANEL_URL_PATH)
+    frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)

@@ -72,14 +72,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.runtime_data = ArrRuntimeData(client=client, coordinator=coordinator)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload_entry))
+    # Restore the panel if it was removed when the last entry unloaded
+    # (e.g. an options reload of the only entry) — issue #8.
+    await async_register_frontend(hass)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload an Arr Studio config entry."""
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if ok and not hass.config_entries.async_entries(DOMAIN):
-        async_remove_panel(hass)
+    if ok:
+        # HA removes the entry from the registry only after unload returns,
+        # so it must be excluded here or the panel would never be removed
+        # (issue #8).
+        others = [
+            e
+            for e in hass.config_entries.async_entries(DOMAIN)
+            if e.entry_id != entry.entry_id
+        ]
+        if not others:
+            async_remove_panel(hass)
     return ok
 
 
