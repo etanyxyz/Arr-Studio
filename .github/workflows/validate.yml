@@ -14,7 +14,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install "homeassistant==2025.6.0" pytest pytest-asyncio ruff
+      # pycares<5: bare pip resolves pycares 5.x, which breaks the aiodns
+      # version HA 2025.6.0 ships (ares_query_a_result AttributeError).
+      - run: pip install "homeassistant==2025.6.0" "pycares<5" pytest pytest-asyncio ruff
       - run: ruff check .
       - run: pytest -q
       - uses: actions/setup-node@v4
