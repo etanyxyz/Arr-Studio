@@ -248,9 +248,10 @@ class ArrClient:
     # -----------------------------------------------------------------------
 
     async def close(self) -> None:
-        """Drop our session reference; close it when it is ours to close."""
-        session, self._session = self._session, None
-        if session is not None:
-            result = session.close()
-            if inspect.isawaitable(result):
-                await result
+        """Drop our session reference.
+
+        The session always comes from ``async_get_clientsession`` and is
+        shared hass-wide; closing it would break every other integration,
+        so it is never ours to close (issue #6).
+        """
+        self._session = None

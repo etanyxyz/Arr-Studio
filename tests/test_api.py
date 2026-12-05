@@ -211,7 +211,7 @@ class TestArrClient:
         }
 
     async def test_normalize_close(self):
-        """close() shuts down the session."""
+        """close() drops the reference but never closes the shared session (issue #6)."""
         client = ArrClient(
             hass=MagicMock(),
             base_url="http://test.local",
@@ -219,8 +219,37 @@ class TestArrClient:
             kind="sonarr",
             verify_ssl=True,
         )
-        client._session = MagicMock()
+        session = MagicMock()
+        client._session = session
         await client.close()
+        assert client._session is None
+        session.close.assert_not_called()
+
+    async def test_close_keeps_shared_session_open(self):
+        """Regression (issue #6): the hass-wide session must survive close()."""
+        from unittest import mock
+
+        import aiohttp
+
+        shared = aiohttp.ClientSession()
+        client = ArrClient(
+            hass=MagicMock(),
+            base_url="http://test.local",
+            api_key="test-key",
+            kind="sonarr",
+            verify_ssl=True,
+        )
+        try:
+            with mock.patch(
+                "homeassistant.helpers.aiohttp_client.async_get_clientsession",
+                return_value=shared,
+            ):
+                await client._async_session()
+                await client.close()
+            assert client._session is None
+            assert shared.closed is False
+        finally:
+            await shared.close()
 
     async def test_normalize_error(self):
         """ArrConnectionError is raised on connection failures."""
